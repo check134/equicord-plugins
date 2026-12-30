@@ -9,6 +9,7 @@
 | --- | --- | --- |
 | VencordZhCN | `vencordZhCN/` | 把 Equicord / Vencord 的设置界面翻译成简体中文：设置侧边栏、插件页、主题/更新/云端/备份等页面框架，以及全部内置插件的简介（Equicord 377 个、Vencord 189 个）。不翻译聊天消息、用户名、服务器名、插件名。插件名保留英文方便搜索，搜简介里的中文关键词也能找插件 |
 | GitHubPluginManager | `githubPluginManager/` | 在插件页顶部加一个卡片：粘贴 GitHub 仓库链接即可把外部插件下载到本地、自动重新构建，重启后出现在插件列表，默认不启用，带「GitHub · 外部来源」徽标。卡片里也能更新/卸载已装的外部插件 |
+| TranslateDeepLX | `translateDeepLX/` | 翻译消息，支持 DeepLX（免费，填 connect.linux.do 的 Key 即可）、Google 翻译、DeepL、Kagi。基于官方 Translate 插件修改，和官方版不要同时开启 |
 
 ## 怎么装
 
