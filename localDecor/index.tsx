@@ -138,6 +138,7 @@ function process(root: Element) {
 function flush() {
     timer = null;
     injectProfilePanel();
+    injectModalButtons();
     const nodes = [...queue];
     queue.clear();
     for (const n of nodes) if (n.isConnected) process(n);
@@ -401,6 +402,96 @@ function openPresetModal(kind: Kind) {
     });
 }
 
+
+// ===== 更改装饰弹窗注入「本地显示」 =====
+// 用户在 Discord 官方弹窗（更改头像装饰/铭牌/边框）里选中商店款，
+// 点底部「本地显示」直接把选中款本地套上，不购买。
+const MODAL_BTN = "vc-local-decor-modal-btn";
+let lastClickedImg = "";
+let lastClickedName = "";
+function trackModalClick(e: Event) {
+    const t = e.target as Element;
+    const img = t.closest("button,[role=button],[role=option],[role=radio]")?.querySelector("img") || (t instanceof HTMLImageElement ? t : null);
+    if (img && !(img.src || "").includes("/avatars/")) lastClickedImg = img.src;
+    const label = t.closest("button,[role=button]")?.getAttribute("aria-label") || (t as HTMLElement).title;
+    if (label) lastClickedName = label;
+}
+function modalKind(modal: Element): Kind | null {
+    const t = modal.textContent || "";
+    if (/更改头像装饰|Avatar Decoration/.test(t)) return "decor";
+    if (/更改铭牌|Nameplate/.test(t)) return "nameplate";
+    if (/边框|特效|Profile Effect|Frame/.test(t)) return "frame";
+    if (/横幅|Banner/.test(t)) return "banner";
+    return null;
+}
+function selectedName(modal: Element): string {
+    // 描述框：「<名字> 前往商店购买和收集该物品。」
+    for (const el of modal.querySelectorAll("div,span,p")) {
+        const t = (el.textContent || "").trim();
+        const m = t.match(/^(.{1,40}?)\s*前往商店购买/);
+        if (m && el.children.length <= 2) return m[1].trim();
+    }
+    return lastClickedName;
+}
+function selectedImg(modal: Element): string {
+    const sels = '[aria-checked="true"] img,[aria-selected="true"] img,[class*="selected"] img,[class*="Selected"] img';
+    for (const img of modal.querySelectorAll(sels)) {
+        const src = (img as HTMLImageElement).src || "";
+        if (src && !src.includes("/avatars/")) return src;
+    }
+    if (lastClickedImg) return lastClickedImg;
+    // 兜底：弹窗里第一张商店素材图
+    for (const img of modal.querySelectorAll("img")) {
+        const src = (img as HTMLImageElement).src || "";
+        if (/collectibles|avatar-decoration|nameplate/.test(src)) return src;
+    }
+    return "";
+}
+async function applyFromModal(modal: Element, btn: HTMLButtonElement) {
+    const kind = modalKind(modal);
+    if (!kind) return;
+    btn.disabled = true; btn.textContent = "正在套上…";
+    const name = selectedName(modal);
+    let url = "";
+    try {
+        await loadPresets();
+        const list = presetCache.get(kind) || [];
+        const hit = list.find(pr => name && (pr.name === name || pr.name.includes(name) || name.includes(pr.name)));
+        if (hit) url = hit.url;
+    } catch { }
+    if (!url) url = selectedImg(modal);
+    if (!url) { btn.disabled = false; btn.textContent = "先选中一款再点本地显示"; return; }
+    // 商店预览图常带小尺寸参数，放大取高清
+    url = url.replace(/([?&]size=)\d+/, "$1512");
+    images[kind] = url;
+    await DataStore.set(KEYS[kind], url);
+    refreshAll();
+    btn.textContent = "已本地显示 ✓";
+    setTimeout(() => {
+        const cancel = [...modal.querySelectorAll("button")].find(b => (b.textContent || "").trim() === "取消");
+        cancel?.click();
+    }, 600);
+}
+function injectModalButtons() {
+    for (const btn of document.querySelectorAll("button")) {
+        const t = (btn.textContent || "").trim();
+        if (t !== "前往商店" && t !== "应用") continue;
+        const footer = btn.parentElement;
+        if (!footer || footer.querySelector("." + MODAL_BTN)) continue;
+        let modal: Element | null = btn;
+        for (let i = 0; i < 8 && modal; i++) { if (modalKind(modal)) break; modal = modal.parentElement; }
+        if (!modal || !modalKind(modal)) continue;
+        const local = document.createElement("button");
+        local.className = MODAL_BTN;
+        local.textContent = "本地显示";
+        local.title = "把选中的商店款本地套上，只自己可见，不购买";
+        local.style.cssText = "background:#248046;color:#fff;border:0;border-radius:8px;padding:8px 18px;cursor:pointer;font-weight:600;margin-right:8px";
+        const m = modal;
+        local.onclick = () => applyFromModal(m, local);
+        footer.insertBefore(local, btn);
+    }
+}
+
 const settings = definePluginSettings({
     showLocal: { type: OptionType.BOOLEAN, description: "本地显示头像装饰（只叠自己头像，只自己可见）", default: true, onChange: () => refreshAll() },
     scale: { type: OptionType.SLIDER, description: "头像装饰大小（相对头像百分比）", markers: [80, 100, 110, 120, 130, 150], default: 120, stickToMarkers: false, onChange: () => refreshAll() },
@@ -419,11 +510,12 @@ const settings = definePluginSettings({
 
 export default definePlugin({
     name: "LocalDecor",
-    description: "本地头像装饰/横幅/资料边框/铭牌：个人资料页和齿轮里可选 Discord 商店预设或本地图片，只自己可见，不购买不审核",
+    description: "本地头像装饰/横幅/资料边框/铭牌：官方更改弹窗点本地显示套商店款，个人资料页和齿轮里可选预设或本地图片，只自己可见，不购买不审核",
     authors: [{ name: "Checkra", id: 0n }],
     settings,
     start() {
         loadAll();
+        document.addEventListener("click", trackModalClick, true);
         observer = new MutationObserver(mutations => {
             for (const m of mutations) {
                 m.addedNodes.forEach(n => {
@@ -442,6 +534,8 @@ export default definePlugin({
         queue.clear();
         document.getElementById(PROFILE_PANEL)?.remove();
         document.getElementById("vc-local-decor-modal")?.remove();
+        document.removeEventListener("click", trackModalClick, true);
+        document.querySelectorAll("." + MODAL_BTN).forEach(el => el.remove());
         cleanup();
     }
 });
