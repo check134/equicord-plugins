@@ -102,7 +102,8 @@ const PATTERNS: [RegExp, string][] = [
     [/^Version (.+)$/, "版本 $1"],
     [/^Update to (.+)$/, "更新到 $1"],
     [/^Last checked: (.+)$/, "上次检查：$1"],
-    [/^(\d+) plugins? enabled$/, "已启用 $1 个插件"]
+    [/^(\d+) plugins? enabled$/, "已启用 $1 个插件"],
+    [/^(\d+) themes? installed \((\d+) local, (\d+) online\) · (\d+) enabled$/, "已安装 $1 个主题（本地 $2 个，在线 $3 个）· 已启用 $4 个"]
 ];
 
 /** Collapse whitespace and unify quotes so JSX line breaks still match. */
