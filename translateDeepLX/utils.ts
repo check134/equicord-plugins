@@ -96,7 +96,7 @@ export async function translate(kind: "received" | "sent", text: string): Promis
     } catch (e) {
         const userMessage = typeof e === "string"
             ? e
-            : "Something went wrong. If this issue persists, please check the console or ask for help in the support server.";
+            : "出错了。如果一直这样，请查看控制台或到支持服务器求助。";
 
         showToast({ text: userMessage, variant: "critical" });
 
@@ -119,7 +119,7 @@ async function googleTranslate(text: string, sourceLang: string, targetLang: str
     const res = await fetch(url);
     if (!res.ok)
         throw new Error(
-            `Failed to translate "${text}" (${sourceLang} -> ${targetLang})`
+            `翻译失败："${text}"（${sourceLang} -> ${targetLang}）`
             + `\n${res.status} ${res.statusText}`
         );
 
@@ -140,12 +140,12 @@ function fallbackToGoogle(text: string, sourceLang: string, targetLang: string):
 }
 
 const showDeeplApiQuotaToast = onlyOnce(
-    () => showToast({ text: "Deepl API quota exceeded. Falling back to Google Translate", variant: "critical" })
+    () => showToast({ text: "DeepL API 额度用完了，已切回 Google 翻译", variant: "critical" })
 );
 
 async function deeplTranslate(text: string, sourceLang: string, targetLang: string): Promise<TranslationValue> {
     if (!settings.store.deeplApiKey) {
-        showToast({ text: "DeepL API key is not set. Resetting to Google", variant: "critical" });
+        showToast({ text: "还没填 DeepL API Key，已切回 Google 翻译", variant: "critical" });
 
         settings.store.service = "google";
         resetLanguageDefaults();
@@ -168,14 +168,14 @@ async function deeplTranslate(text: string, sourceLang: string, targetLang: stri
         case 200:
             break;
         case -1:
-            throw "Failed to connect to DeepL API: " + data;
+            throw "连不上 DeepL API：" + data;
         case 403:
-            throw "Invalid DeepL API key or version";
+            throw "DeepL API Key 无效或版本不对";
         case 456:
             showDeeplApiQuotaToast();
             return fallbackToGoogle(text, sourceLang, targetLang);
         default:
-            throw new Error(`Failed to translate "${text}" (${sourceLang} -> ${targetLang})\n${status} ${data}`);
+            throw new Error(`翻译失败："${text}"（${sourceLang} -> ${targetLang}）\n${status} ${data}`);
     }
 
     const { translations }: DeeplData = JSON.parse(data);
@@ -196,9 +196,9 @@ async function kagiTranslate(text: string, sourceLang: string, targetLang: strin
         case 200:
             break;
         case 401:
-            throw "Invalid or expired Kagi session token";
+            throw "Kagi 会话令牌无效或已过期";
         default:
-            throw new Error(`Failed to translate "${text}" (${sourceLang} -> ${targetLang})\n${status} ${data}`);
+            throw new Error(`翻译失败："${text}"（${sourceLang} -> ${targetLang}）\n${status} ${data}`);
     }
 
     const { detected_language, translation }: KagiData = data;

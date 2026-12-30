@@ -49,11 +49,11 @@ function AutoTranslateConfirmModal(props: RenderModalProps) {
     return (
         <ConfirmModal
             {...props}
-            title="Vencord Auto-Translate Enabled"
-            subtitle="You just enabled Auto Translate! Any message will automatically be translated before being sent."
-            confirmText="Disable Auto-Translate"
+            title="自动翻译已开启"
+            subtitle="你刚开启了自动翻译！你发的每条消息都会在发送前自动翻译。"
+            confirmText="关闭自动翻译"
             onConfirm={() => settings.store.autoTranslate = false}
-            cancelText="Got it"
+            cancelText="知道了"
             variant="primary"
             checkboxProps={{
                 checked: s.dismissedAutoTranslateAlert === true,
@@ -83,7 +83,7 @@ export const TranslateChatBarIcon: ChatBarButtonFactory = ({ isMainChat }) => {
 
     const button = (
         <ChatBarButton
-            tooltip="Open Translate Modal"
+            tooltip="打开翻译设置"
             onClick={e => {
                 if (e.shiftKey) return toggle();
                 else openTranslateModal();
@@ -99,7 +99,7 @@ export const TranslateChatBarIcon: ChatBarButtonFactory = ({ isMainChat }) => {
 
     if (shouldShowTranslateEnabledTooltip && settings.store.showAutoTranslateTooltip)
         return (
-            <TooltipContainer text="Auto Translate Enabled" forceOpen>
+            <TooltipContainer text="自动翻译已开启" forceOpen>
                 {button}
             </TooltipContainer>
         );

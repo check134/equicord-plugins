@@ -27,7 +27,7 @@ copy(Object.fromEntries(
     Array.from(
         temp1.querySelectorAll("[data-language-code]"),
         e => [e.dataset.languageCode, e.children[1].textContent]
-    ).sort((a, b) => a[1] === "Detect language" ? -1 : b[1] === "Detect language" ? 1 : a[1].localeCompare(b[1]))
+    ).sort((a, b) => a[1] === "自动检测" ? -1 : b[1] === "自动检测" ? 1 : a[1].localeCompare(b[1]))
 ))
 */
 
@@ -36,7 +36,7 @@ export type DeeplLanguage = keyof typeof DeeplLanguages;
 export type KagiLanguage = keyof typeof KagiLanguages;
 
 export const GoogleLanguages = {
-    "auto": "Detect language",
+    "auto": "自动检测",
     "af": "Afrikaans",
     "sq": "Albanian",
     "am": "Amharic",
@@ -55,8 +55,8 @@ export const GoogleLanguages = {
     "ca": "Catalan",
     "ceb": "Cebuano",
     "ny": "Chichewa",
-    "zh-CN": "Chinese (Simplified)",
-    "zh-TW": "Chinese (Traditional)",
+    "zh-CN": "简体中文",
+    "zh-TW": "繁体中文",
     "co": "Corsican",
     "hr": "Croatian",
     "cs": "Czech",
@@ -173,7 +173,7 @@ export const GoogleLanguages = {
 } as const;
 
 export const DeeplLanguages = {
-    "": "Detect language",
+    "": "自动检测",
     "ace": "Acehnese",
     "af": "Afrikaans",
     "sq": "Albanian",
@@ -195,8 +195,8 @@ export const DeeplLanguages = {
     "yue": "Cantonese",
     "ca": "Catalan",
     "ceb": "Cebuano",
-    "zh-hans": "Chinese (Simplified)",
-    "zh-hant": "Chinese (Traditional)",
+    "zh-hans": "简体中文",
+    "zh-hant": "繁体中文",
     "hr": "Croatian",
     "cs": "Czech",
     "da": "Danish",
@@ -322,11 +322,11 @@ export function deeplLanguageToGoogleLanguage(language: string) {
 
 // Generated using:
 // curl https://translate.kagi.com/api/list-languages | jq 'map({(.language | ascii_downcase): .name}) | add | to_entries | sort_by(.value) | from_entries'
-// Add "auto": "Detect language", as Kagi has no "language" for Detect Language, however anything not
+// Add "auto": "自动检测", as Kagi has no "language" for Detect Language, however anything not
 // in the list will work as auto. Using "auto" will have this work using Google Translate defaults.
 // Retrieved 2026-05-02. Meme languages and redundant entries removed.
 export const KagiLanguages = {
-    "auto": "Detect language",
+    "auto": "自动检测",
     "om": "(Afan)/Oromoor/Oriya",
     "ab": "Abkhazian",
     "ace": "Acehnese",
@@ -376,8 +376,8 @@ export const KagiLanguages = {
     "ce": "Chechen",
     "chr": "Cherokee",
     "ny": "Chichewa",
-    "zh_cn": "Chinese (Simplified)",
-    "zh_tw": "Chinese (Traditional)",
+    "zh_cn": "简体中文",
+    "zh_tw": "繁体中文",
     "cu": "Church Slavonic",
     "chk": "Chuukese",
     "cv": "Chuvash",

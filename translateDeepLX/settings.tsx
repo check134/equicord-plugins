@@ -25,38 +25,38 @@ import { openTranslateModal } from "./TranslateModal";
 export const settings = definePluginSettings({
     receivedInput: {
         type: OptionType.STRING,
-        description: "Language incoming messages are translated from",
+        description: "收到的消息从哪种语言翻译",
         default: "auto",
         hidden: true
     },
     receivedOutput: {
         type: OptionType.STRING,
-        description: "Language incoming messages are translated to",
+        description: "收到的消息翻译成哪种语言",
         default: "en",
         hidden: true
     },
     sentInput: {
         type: OptionType.STRING,
-        description: "Language your messages are translated from",
+        description: "你发的消息从哪种语言翻译",
         default: "auto",
         hidden: true
     },
     sentOutput: {
         type: OptionType.STRING,
-        description: "Language your messages are translated to",
+        description: "你发的消息翻译成哪种语言",
         default: "en",
         hidden: true
     },
     service: {
         type: OptionType.SELECT,
-        description: IS_WEB ? "Translation provider (not available on web)" : "Translation provider",
+        description: IS_WEB ? "翻译服务（网页版不可用）" : "翻译服务",
         hidden: IS_WEB,
         options: [
-            { label: "Google Translate", value: "google", default: true },
+            { label: "Google 翻译", value: "google", default: true },
             { label: "DeepLX（免费）- 需要填写 Key", value: "deeplx" },
-            { label: "DeepL Free - API key required", value: "deepl" },
-            { label: "DeepL Pro - API key required", value: "deepl-pro" },
-            { label: "Kagi Translate - API key required", value: "kagi" }
+            { label: "DeepL 免费版 - 需要填写 Key", value: "deepl" },
+            { label: "DeepL 专业版 - 需要填写 Key", value: "deepl-pro" },
+            { label: "Kagi 翻译 - 需要填写 Key", value: "kagi" }
         ] as const,
         onChange: resetLanguageDefaults
     },
@@ -69,29 +69,29 @@ export const settings = definePluginSettings({
     deeplApiKey: {
         type: OptionType.STRING,
         displayName: "DeepL API Key",
-        description: "Your DeepL API key (from deepl.com/your-account)",
+        description: "你的 DeepL API Key（在 deepl.com/your-account 获取）",
         default: ""
     },
     kagiSession: {
         type: OptionType.STRING,
-        description: "Your Kagi session token (from kagi.com/settings?p=user_details)",
+        description: "你的 Kagi 会话令牌（在 kagi.com/settings?p=user_details 获取）",
         default: ""
     },
     autoTranslate: {
         type: OptionType.BOOLEAN,
-        description: "Automatically translate your messages before sending. You can also Shift+click or right-click the translate button to toggle this",
+        description: "发送前自动翻译你的消息。也可以 Shift+点击或右键翻译按钮来开关",
         default: false
     },
     showAutoTranslateTooltip: {
         type: OptionType.BOOLEAN,
-        description: "Show a tooltip on the chat bar button when a message is auto-translated",
+        description: "消息被自动翻译时，在聊天栏按钮上显示提示",
         default: true
     },
     manageTranslateSettings: {
         type: OptionType.COMPONENT,
         component: () => (
             <Button onClick={openTranslateModal}>
-                Customize translation languages & Auto-Translate
+                自定义翻译语言和自动翻译
             </Button>
         )
     }
