@@ -95,7 +95,6 @@ function Picker() {
                 onChange={e => {
                     const file = e.target.files?.[0];
                     if (!file) return;
-                    if (file.size > 8 * 1024 * 1024) { setMsg("图片太大了，换一张 8MB 以内的"); return; }
                     const reader = new FileReader();
                     reader.onload = async () => {
                         imageData = reader.result as string;

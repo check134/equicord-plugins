@@ -1,1 +1,5 @@
-{"name":"TriviaAIPlus","needsRestart":true}
+{
+  "name": "TriviaAIPlus",
+  "needsRestart": true,
+  "version": "1.0.0"
+}

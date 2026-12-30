@@ -1,1 +1,5 @@
-{"name":"LocalDecor","needsRestart":true}
+{
+  "name": "LocalDecor",
+  "needsRestart": true,
+  "version": "1.0.1"
+}

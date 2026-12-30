@@ -1,1 +1,5 @@
-{"name":"PluginBackup","needsRestart":true}
+{
+  "name": "PluginBackup",
+  "needsRestart": true,
+  "version": "1.0.0"
+}

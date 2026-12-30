@@ -1,1 +1,5 @@
-{"name":"TranslateDeepLX","needsRestart":true}
+{
+  "name": "TranslateDeepLX",
+  "needsRestart": true,
+  "version": "1.0.0"
+}

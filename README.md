@@ -5,14 +5,14 @@
 
 ## 插件清单
 
-| 插件 | 文件夹 | 功能 |
-| --- | --- | --- |
-| VencordZhCN | `vencordZhCN/` | 把 Equicord / Vencord 的设置界面翻译成简体中文：设置侧边栏、插件页、主题/更新/云端/备份等页面框架，以及全部内置插件的简介（Equicord 377 个、Vencord 189 个）。不翻译聊天消息、用户名、服务器名、插件名。插件名保留英文方便搜索，搜简介里的中文关键词也能找插件 |
-| GitHubPluginManager | `githubPluginManager/` | 在插件页顶部加一个卡片：粘贴 GitHub 仓库链接即可把外部插件下载到本地、自动重新构建，重启后出现在插件列表，默认不启用，带「GitHub · 外部来源」徽标。卡片里也能更新/卸载已装的外部插件 |
-| TranslateDeepLX | `translateDeepLX/` | 翻译消息，支持 DeepLX（免费，填 connect.linux.do 的 Key 即可）、Google 翻译、DeepL、Kagi。基于官方 Translate 插件修改，和官方版不要同时开启 |
-| TriviaAIPlus | `triviaAIPlus/` | 用 AI 回答问题：右键消息选「用 AI 回答」。基于内置 TriviaAI 修改，请求走主进程绕开 CORS，中转站（如 mengxiapi）也能用，界面全中文。和内置 TriviaAI 不要同时开启 |
-| LocalDecor | `localDecor/` | 本地头像装饰：选本地 APNG/PNG/WebP 图片叠在自己头像上，只自己可见，不提交审核 |
-| PluginBackup | `pluginBackup/` | 插件备份快照：备份当前启用了哪些插件和每个插件的配置，创建快照，可恢复（重启生效）、删除、导出/导入 JSON。导出的文件含插件配置，可能有 API Key 等敏感信息，不要外发 |
+| 插件 | 版本 | 文件夹 | 功能 |
+| --- | --- | --- | --- |
+| VencordZhCN | 1.0.0 | `vencordZhCN/` | 把 Equicord / Vencord 的设置界面翻译成简体中文：设置侧边栏、插件页、主题/更新/云端/备份等页面框架，以及全部内置插件的简介（Equicord 377 个、Vencord 189 个）。不翻译聊天消息、用户名、服务器名、插件名。插件名保留英文方便搜索，搜简介里的中文关键词也能找插件 |
+| GitHubPluginManager | 1.1.0 | `githubPluginManager/` | 在插件页顶部加一个卡片：粘贴 GitHub 仓库链接即可把外部插件下载到本地、自动重新构建，重启后出现在插件列表，默认不启用，带「GitHub · 外部来源」徽标。卡片里也能更新/卸载已装的外部插件 |
+| TranslateDeepLX | 1.0.0 | `translateDeepLX/` | 翻译消息，支持 DeepLX（免费，填 connect.linux.do 的 Key 即可）、Google 翻译、DeepL、Kagi。基于官方 Translate 插件修改，和官方版不要同时开启 |
+| TriviaAIPlus | 1.0.0 | `triviaAIPlus/` | 用 AI 回答问题：右键消息选「用 AI 回答」。基于内置 TriviaAI 修改，请求走主进程绕开 CORS，中转站（如 mengxiapi）也能用，界面全中文。和内置 TriviaAI 不要同时开启 |
+| LocalDecor | 1.0.1 | `localDecor/` | 本地头像装饰：选本地 APNG/PNG/WebP 图片叠在自己头像上，只自己可见，不提交审核 |
+| PluginBackup | 1.0.0 | `pluginBackup/` | 插件备份快照：备份当前启用了哪些插件和每个插件的配置，创建快照，可恢复（重启生效）、删除、导出/导入 JSON。导出的文件含插件配置，可能有 API Key 等敏感信息，不要外发 |
 
 ## 怎么装
 
@@ -49,6 +49,7 @@
 - 仓库根目录一个插件一个文件夹，文件夹名即插件目录名（如 `vencordZhCN/`），
   里面放含 `definePlugin` 的 `index.ts` / `index.tsx`。
   这样 GitHubPluginManager 扫描根目录和一层子目录时能找到它。
+- 每个插件带 `plugin.json`，写明 `name`、`version`（版本号）和 `needsRestart`；更新插件时同步升版本号并改上面清单表的版本列。
 - 每个插件尽量带自己的 `README.md` 说明功能和局限。
 - 在上面插件清单表里加一行。
 - 工具类脚本放 `tools/`，不要和插件混放。

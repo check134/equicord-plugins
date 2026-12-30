@@ -29,6 +29,7 @@ export interface RegistryEntry {
     subPath: string;
     installedAt: string;
     needsRestart?: boolean;
+    version?: string;
 }
 
 export interface PluginCandidate {
@@ -36,6 +37,7 @@ export interface PluginCandidate {
     dirName: string;
     pluginName: string;
     needsRestart: boolean;
+    version?: string;
 }
 
 export interface ReplaceConfirm {
@@ -57,6 +59,14 @@ export interface ProgressState {
     stage: string;
     message: string;
     updatedAt: number;
+}
+
+export interface UpdateCheckEntry {
+    name: string;
+    localVersion: string | null;
+    remoteVersion: string | null;
+    hasUpdate: boolean;
+    error?: string;
 }
 
 export type ActionResult =
@@ -303,6 +313,14 @@ function parsePluginName(source: string, fallback: string): string {
 // A plugin declares whether installing/updating it needs a Discord restart
 // via plugin.json ("needsRestart": true) or README.md frontmatter
 // (needsRestart: true). No marker means no restart prompt.
+async function readPluginVersion(dir: string): Promise<string | undefined> {
+    try {
+        const meta = JSON.parse(await readFile(join(dir, "plugin.json"), "utf8"));
+        if (typeof meta?.version === "string" && meta.version.trim()) return meta.version.trim();
+    } catch { /* no plugin.json or no version field */ }
+    return undefined;
+}
+
 async function readNeedsRestart(dir: string): Promise<boolean> {
     try {
         const meta = JSON.parse(await readFile(join(dir, "plugin.json"), "utf8"));
@@ -316,6 +334,14 @@ async function readNeedsRestart(dir: string): Promise<boolean> {
     return false;
 }
 
+async function readVersion(dir: string): Promise<string | undefined> {
+    try {
+        const meta = JSON.parse(await readFile(join(dir, "plugin.json"), "utf8"));
+        if (typeof meta?.version === "string" && meta.version.trim()) return meta.version.trim();
+    } catch { /* no plugin.json / no version */ }
+    return undefined;
+}
+
 async function inspectDir(dir: string, subPath: string, fallbackName: string): Promise<PluginCandidate | null> {
     for (const file of ["index.ts", "index.tsx"]) {
         const indexPath = join(dir, file);
@@ -324,7 +350,7 @@ async function inspectDir(dir: string, subPath: string, fallbackName: string): P
         if (!source.includes("definePlugin")) return null;
         const dirName = subPath === "." ? fallbackName : basename(dir);
         if (!DIR_NAME_RE.test(dirName)) return null;
-        return { subPath, dirName, pluginName: parsePluginName(source, dirName), needsRestart: await readNeedsRestart(dir) };
+        return { subPath, dirName, pluginName: parsePluginName(source, dirName), needsRestart: await readNeedsRestart(dir), version: await readPluginVersion(dir) };
     }
     return null;
 }
@@ -425,7 +451,8 @@ async function installInternal(url: string, subPath: string | undefined, replace
         repoUrl: normalized,
         subPath: candidate.subPath,
         installedAt: existingEntry?.installedAt ?? new Date().toISOString(),
-        needsRestart: candidate.needsRestart
+        needsRestart: candidate.needsRestart,
+        version: candidate.version
     };
     await writeRegistry(root, [...registry.filter(e => e.dirName !== entry.dirName), entry]);
 
@@ -479,7 +506,11 @@ export async function list(_event: IpcMainInvokeEvent): Promise<ListResult> {
     try {
         const root = await findSourceRoot();
         if (!root) return { ok: true, entries: [], sourceRoot: null };
-        return { ok: true, entries: await readRegistry(root), sourceRoot: root };
+        const entries = await readRegistry(root);
+        for (const entry of entries) {
+            if (!entry.version) entry.version = await readPluginVersion(join(root, "src", "userplugins", entry.dirName));
+        }
+        return { ok: true, entries, sourceRoot: root };
     } catch (e) {
         return { ok: false, error: e instanceof Error ? e.message : String(e), entries: [] };
     }
@@ -531,4 +562,36 @@ export async function uninstall(_event: IpcMainInvokeEvent, name: string): Promi
             return { ok: false, error: e instanceof Error ? e.message : String(e) };
         }
     }, { ok: false, error: "已有安装/更新/卸载任务在进行，请等它结束。" });
+}
+
+// Hourly version check: compare each installed plugin's local plugin.json
+// version against the version in its source repository (raw file on the
+// default branch). Different version = update available. Read-only, does
+// not take the install lock.
+export async function checkUpdates(_event: IpcMainInvokeEvent): Promise<{ ok: boolean; checkedAt: string; updates: UpdateCheckEntry[]; }> {
+    const checkedAt = new Date().toISOString();
+    const root = await findSourceRoot();
+    if (!root) return { ok: true, checkedAt, updates: [] };
+    const registry = await readRegistry(root);
+    const updates = await Promise.all(registry.map(async (entry): Promise<UpdateCheckEntry> => {
+        const localVersion = await readVersion(join(root, "src", "userplugins", entry.dirName)) ?? entry.version ?? null;
+        try {
+            const { owner, repo } = parseRepoUrl(entry.repoUrl);
+            const sub = entry.subPath === "." ? "" : `${entry.subPath}/`;
+            const url = `https://raw.githubusercontent.com/${owner}/${repo}/HEAD/${sub}plugin.json`;
+            const res = await fetch(url, { signal: AbortSignal.timeout(15_000), headers: { "User-Agent": "GitHubPluginManager" } });
+            if (!res.ok) return { name: entry.name, localVersion, remoteVersion: null, hasUpdate: false, error: `仓库 plugin.json 读取失败（${res.status}）` };
+            const meta = await res.json() as { version?: unknown; };
+            const remoteVersion = typeof meta?.version === "string" && meta.version.trim() ? meta.version.trim() : null;
+            return {
+                name: entry.name,
+                localVersion,
+                remoteVersion,
+                hasUpdate: !!localVersion && !!remoteVersion && localVersion !== remoteVersion
+            };
+        } catch (e) {
+            return { name: entry.name, localVersion, remoteVersion: null, hasUpdate: false, error: e instanceof Error ? e.message : String(e) };
+        }
+    }));
+    return { ok: true, checkedAt, updates };
 }
