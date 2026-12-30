@@ -578,8 +578,8 @@ export async function checkUpdates(_event: IpcMainInvokeEvent): Promise<{ ok: bo
         try {
             const { owner, repo } = parseRepoUrl(entry.repoUrl);
             const sub = entry.subPath === "." ? "" : `${entry.subPath}/`;
-            const url = `https://raw.githubusercontent.com/${owner}/${repo}/HEAD/${sub}plugin.json`;
-            const res = await fetch(url, { signal: AbortSignal.timeout(15_000), headers: { "User-Agent": "GitHubPluginManager" } });
+            const url = `https://raw.githubusercontent.com/${owner}/${repo}/HEAD/${sub}plugin.json?t=${Date.now()}`;
+            const res = await fetch(url, { signal: AbortSignal.timeout(15_000), headers: { "User-Agent": "GitHubPluginManager", "Cache-Control": "no-cache" }, cache: "no-store" });
             if (!res.ok) return { name: entry.name, localVersion, remoteVersion: null, hasUpdate: false, error: `仓库 plugin.json 读取失败（${res.status}）` };
             const meta = await res.json() as { version?: unknown; };
             const remoteVersion = typeof meta?.version === "string" && meta.version.trim() ? meta.version.trim() : null;
