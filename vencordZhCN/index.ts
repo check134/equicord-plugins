@@ -134,7 +134,14 @@ const PATTERNS: [RegExp, string][] = [
     [/^Last checked: (.+)$/, "上次检查：$1"],
     [/^(\d+) plugins? enabled$/, "已启用 $1 个插件"],
     [/^(\d+) themes? installed \((\d+) local, (\d+) online\) · (\d+) enabled$/, "已安装 $1 个主题（本地 $2 个，在线 $3 个）· 已启用 $4 个"],
-    [/^Move to Page (\d+)$/, "移至第 $1 页"]
+    [/^Move to Page (\d+)$/, "移至第 $1 页"],
+    [/^Claims ([\d,]+) unused Windows games to unlock Universalist$/, "刷 $1 款未用过的 Windows 游戏，解锁全能者"],
+    [/^Claims ([\d,]+) unused games \((\d+) seen on this PC\)$/, "刷 $1 款未用过的游戏（这台电脑已见 $2 款）"],
+    [/^Starts Live Game Time \(([\d,]+)h remaining\) until you join a voice channel for Streaming$/, "开始实时游戏时长（还剩 $1 小时），直到你加入语音频道开直播"],
+    [/^Step 1 takes (.+)$/, "第 1 步约 $1"],
+    [/^(\d+) hr to (.+)$/, "还差 $1 小时到 $2"],
+    [/^(\d+) games to (.+)$/, "还差 $1 款游戏到 $2"],
+    [/^Last successful sync: (.+)$/, "上次成功同步：$1"]
 ];
 
 /** Collapse whitespace and unify quotes so JSX line breaks still match. */
