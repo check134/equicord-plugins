@@ -51,19 +51,39 @@ function containsOwnAvatar(root: Element) {
     return !!u && !!root.querySelector(`img[src*="/avatars/${u.id}/"]`);
 }
 
+const decorOverlays = new WeakMap<HTMLImageElement, HTMLImageElement>();
+const decorRetries = new WeakMap<HTMLImageElement, number>();
+
 function addDecor(img: HTMLImageElement) {
     if (!settings.store.showLocal || !images.decor || processedAvatars.has(img)) return;
     if (!isOwnAvatar(img)) return;
-    processedAvatars.add(img);
     const parent = img.parentElement;
-    if (!parent || parent.querySelector(":scope > ." + OVERLAY)) return;
+    if (!parent) return;
+    const existing = decorOverlays.get(img);
+    if (existing?.isConnected) { processedAvatars.add(img); return; }
+    // 头像还没布局（尺寸为 0）时先不标记，稍后重试，避免算出错误位置
+    const w = img.offsetWidth, h = img.offsetHeight;
+    if (!w || !h) {
+        const n = (decorRetries.get(img) || 0) + 1;
+        if (n <= 10) { decorRetries.set(img, n); setTimeout(() => addDecor(img), 300); }
+        return;
+    }
+    processedAvatars.add(img);
     if (getComputedStyle(parent).position === "static") parent.style.position = "relative";
-    const scale = settings.store.scale;
-    const offset = (100 - scale) / 2;
+    // 关键修复：消息区头像的父元素是整条消息容器（宽高远大于头像），
+    // 旧版用百分比相对父元素定位，头像框被撑成消息大小、飘到右侧。
+    // 改为按头像本身的实际位置/尺寸算像素坐标，相对父元素绝对定位居中套住头像。
+    const scale = settings.store.scale / 100;
+    const ow = w * scale, oh = h * scale;
+    const imgRect = img.getBoundingClientRect();
+    const parentRect = parent.getBoundingClientRect();
+    const left = imgRect.left - parentRect.left - parent.clientLeft + parent.scrollLeft - (ow - w) / 2;
+    const top = imgRect.top - parentRect.top - parent.clientTop + parent.scrollTop - (oh - h) / 2;
     const overlay = document.createElement("img");
     overlay.className = OVERLAY;
     overlay.src = images.decor;
-    overlay.style.cssText = `position:absolute;width:${scale}%;height:${scale}%;left:${offset}%;top:${offset}%;pointer-events:none;z-index:2;object-fit:contain`;
+    overlay.style.cssText = `position:absolute;left:${left}px;top:${top}px;width:${ow}px;height:${oh}px;max-width:none;max-height:none;margin:0;padding:0;display:block;pointer-events:none;z-index:2;object-fit:contain`;
+    decorOverlays.set(img, overlay);
     parent.appendChild(overlay);
 }
 
