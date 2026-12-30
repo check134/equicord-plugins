@@ -126,3 +126,11 @@ GitHubPluginManager 的「从 GitHub 装插件」功能需要源码目录，
 在预构建包下无法工作，想用该功能请按上面的源码版方法安装
 （源码用户也可以用仓库根目录的 `update.bat` 一键拉取、构建、注入，
 把它和 `update.ps1` 一起放在 Vencord 与 vencord-zhcn 两个文件夹的上一级双击即可）。
+
+---
+
+# 词典导出工具
+
+`tools/export-dictionary.mjs` 自动扫描 Vencord / Equicord 源码，提取全部
+用户可见英文并与现有词典比对，输出未译清单（按插件分组）。
+用法：`node tools/export-dictionary.mjs ../Equicord`，详见 `tools/README.md`。
