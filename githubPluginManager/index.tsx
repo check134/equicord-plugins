@@ -19,7 +19,7 @@
 import { definePluginSettings } from "@api/Settings";
 import { relaunch } from "@utils/native";
 import definePlugin, { OptionType, PluginNative } from "@utils/types";
-import { createRoot, React, useEffect, useState } from "@webpack/common";
+import { createRoot, React, useEffect, useRef, useState } from "@webpack/common";
 
 import type { PluginCandidate, RegistryEntry } from "./native";
 
@@ -219,6 +219,7 @@ function ManagerCard() {
     const [isError, setIsError] = useState(false);
     const [busy, setBusy] = useState(false);
     const [needsBootstrap, setNeedsBootstrap] = useState(false);
+    const updatingAllRef = useRef(false);
 
     async function reload() {
         try {
@@ -250,7 +251,7 @@ function ManagerCard() {
         const timer = setInterval(async () => {
             try {
                 const p = await Native.getProgress();
-                if (p.message) setStatus(p.message);
+                if (p.message && !updatingAllRef.current) setStatus(p.message);
             } catch { /* native side busy or gone; keep last status */ }
         }, 1000);
         return () => clearInterval(timer);
@@ -321,6 +322,45 @@ function ManagerCard() {
             setIsError(true);
             setStatus(`更新失败：${e instanceof Error ? e.message : String(e)}`);
         } finally {
+            setBusy(false);
+            void reload();
+        }
+    }
+
+    async function doUpdateAll() {
+        if (entries.length === 0) return;
+        if (!confirm(`确定要一键更新全部 ${entries.length} 个外部插件吗？\n\n会逐个拉取各自仓库的最新代码并重新构建，可能需要几分钟，重启 Discord 后生效。`)) return;
+        setBusy(true);
+        updatingAllRef.current = true;
+        setIsError(false);
+        const succeeded: string[] = [];
+        const failed: string[] = [];
+        let anyNeedsRestart = false;
+        try {
+            for (let i = 0; i < entries.length; i++) {
+                const entry = entries[i];
+                setStatus(`一键更新中（${i + 1}/${entries.length}）：正在更新「${entry.name}」…`);
+                try {
+                    const result = await Native.update(entry.name);
+                    if (result.ok) {
+                        succeeded.push(entry.name);
+                        if (result.needsRestart) anyNeedsRestart = true;
+                    } else {
+                        failed.push(`${entry.name}：${result.error}`);
+                    }
+                } catch (e) {
+                    failed.push(`${entry.name}：${e instanceof Error ? e.message : String(e)}`);
+                }
+            }
+            const summary = `一键更新完成：成功 ${succeeded.length} 个${succeeded.length ? `（${succeeded.join("、")}）` : ""}`
+                + (failed.length ? `\n失败 ${failed.length} 个：\n${failed.join("\n")}` : "")
+                + (anyNeedsRestart ? "\n重启 Discord 后生效。" : "");
+            setIsError(failed.length > 0);
+            setStatus(summary);
+            if (anyNeedsRestart && succeeded.length > 0)
+                showRestartBar(`已一键更新 ${succeeded.length} 个外部插件，重启 Discord 后生效。`);
+        } finally {
+            updatingAllRef.current = false;
             setBusy(false);
             void reload();
         }
@@ -413,7 +453,16 @@ function ManagerCard() {
 
             {entries.length > 0 && (
                 <div style={{ marginTop: 16 }}>
-                    <div style={{ fontWeight: 700, marginBottom: 4 }}>已安装的外部插件（{entries.length}）</div>
+                    <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 4 }}>
+                        <div style={{ fontWeight: 700, flex: 1 }}>已安装的外部插件（{entries.length}）</div>
+                        <button
+                            style={{ ...styles.button, height: 32, padding: "0 14px", opacity: busy ? 0.6 : 1 }}
+                            disabled={busy}
+                            onClick={() => void doUpdateAll()}
+                        >
+                            {busy ? "处理中…" : "一键更新全部"}
+                        </button>
+                    </div>
                     {entries.map(entry => (
                         <div key={entry.dirName} style={styles.entry}>
                             <div style={styles.entryInfo}>
