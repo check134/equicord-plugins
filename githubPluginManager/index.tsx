@@ -238,6 +238,7 @@ function ManagerCard() {
         () => new Map((lastUpdateCheck?.updates ?? []).map(u => [u.name, u]))
     );
     const [lastCheckedAt, setLastCheckedAt] = useState<string | null>(lastUpdateCheck?.checkedAt ?? null);
+    const [checking, setChecking] = useState(false);
 
     async function reload() {
         try {
@@ -357,6 +358,36 @@ function ManagerCard() {
         } finally {
             setBusy(false);
             void reload();
+        }
+    }
+
+    async function doCheckUpdates() {
+        if (checking || busy) return;
+        setChecking(true);
+        setIsError(false);
+        setStatus("正在检测更新：对比本地与仓库版本号…");
+        try {
+            const result = await Native.checkUpdates();
+            if (!result.ok) {
+                setIsError(true);
+                setStatus("检测更新失败，请稍后再试。");
+                return;
+            }
+            lastUpdateCheck = { checkedAt: result.checkedAt, updates: result.updates };
+            setUpdateInfo(new Map(result.updates.map(u => [u.name, u])));
+            setLastCheckedAt(result.checkedAt);
+            const withUpdate = result.updates.filter(u => u.hasUpdate);
+            const unknown = result.updates.filter(u => !u.remoteVersion);
+            setIsError(false);
+            setStatus(withUpdate.length > 0
+                ? `检测完成：${withUpdate.length} 个插件有新版（${withUpdate.map(u => `${u.name} v${u.localVersion} → v${u.remoteVersion}`).join("、")}），点对应插件的更新按钮或一键更新全部。`
+                : `检测完成：全部 ${result.updates.length} 个外部插件已是最新版。${unknown.length ? `（${unknown.length} 个仓库版本未查到：${unknown.map(u => u.name).join("、")}）` : ""}`);
+            void reload();
+        } catch (e) {
+            setIsError(true);
+            setStatus(`检测更新失败：${e instanceof Error ? e.message : String(e)}`);
+        } finally {
+            setChecking(false);
         }
     }
 
@@ -505,8 +536,16 @@ function ManagerCard() {
                             )}
                         </div>
                         <button
-                            style={{ ...styles.button, height: 32, padding: "0 14px", opacity: busy ? 0.6 : 1 }}
-                            disabled={busy}
+                            style={{ ...styles.smallButton, height: 32, padding: "0 14px", opacity: busy || checking ? 0.6 : 1 }}
+                            disabled={busy || checking}
+                            title="立即对比本地与仓库版本号"
+                            onClick={() => void doCheckUpdates()}
+                        >
+                            {checking ? "检测中…" : "检测更新"}
+                        </button>
+                        <button
+                            style={{ ...styles.button, height: 32, padding: "0 14px", opacity: busy || checking ? 0.6 : 1 }}
+                            disabled={busy || checking}
                             onClick={() => void doUpdateAll()}
                         >
                             {busy ? "处理中…" : "一键更新全部"}
