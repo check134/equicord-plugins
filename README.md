@@ -11,7 +11,7 @@
 | GitHubPluginManager | 1.3.4 | `githubPluginManager/` | 在插件页顶部加一个卡片：粘贴 GitHub 仓库链接即可把外部插件下载到本地、自动重新构建，重启后出现在插件列表，默认不启用，带「GitHub · 外部来源」徽标。卡片里也能更新/卸载已装的外部插件 |
 | TranslateDeepLX | 1.0.0 | `translateDeepLX/` | 翻译消息，支持 DeepLX（免费，填 connect.linux.do 的 Key 即可）、Google 翻译、DeepL、Kagi。基于官方 Translate 插件修改，和官方版不要同时开启 |
 | TriviaAIPlus | 1.0.0 | `triviaAIPlus/` | 用 AI 回答问题：右键消息选「用 AI 回答」。基于内置 TriviaAI 修改，请求走主进程绕开 CORS，中转站（如 mengxiapi）也能用，界面全中文。和内置 TriviaAI 不要同时开启 |
-| LocalDecor | 1.3.3 | `localDecor/` | 本地头像装饰/横幅/资料边框/铭牌：插件齿轮里可选 Discord 商店预设（运行时拉商店全分类素材）或本地图片，只叠在自己头像、资料卡和名字旁，只自己可见，不购买不审核 |
+| LocalDecor | 2.0.0 | `localDecor/` | 单板横幅（轻量版）：插件齿轮设置里上传一张横幅图，本地显示在自己资料卡横幅处，只自己可见。已去掉头像框/铭牌/资料边框/商店预设/弹窗按钮，性能优先 |
 | PluginBackup | 1.0.0 | `pluginBackup/` | 插件备份快照：备份当前启用了哪些插件和每个插件的配置，创建快照，可恢复（重启生效）、删除、导出/导入 JSON。导出的文件含插件配置，可能有 API Key 等敏感信息，不要外发 |
 | PartyAchievements | 1.0.3 | `partyAchievements/` | 一键解锁全部派对模式成就，启用后重启 Discord 查看 |
 
