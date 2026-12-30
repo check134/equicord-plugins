@@ -75,3 +75,15 @@
 
 基于 Vencord 1.15.23 开发：`pnpm build` 构建通过，构建产物中确认包含本插件；
 类型检查结果见仓库提交说明。尚未在真实 Discord 客户端里实测界面效果。
+
+## 重启提示标记 needsRestart
+
+插件作者在插件目录放一个 `plugin.json` 写明是否需要重启：
+
+```json
+{ "name": "你的插件名", "needsRestart": true }
+```
+
+也可以写在插件目录 `README.md` 的 frontmatter 里：`needsRestart: true`。
+
+管理器获取/更新/卸载成功后会读这个标记：`true` 才在 Discord 界面底部弹重启提示条（带「立即重启」按钮），`false` 或没写标记就不弹。

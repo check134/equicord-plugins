@@ -28,12 +28,14 @@ export interface RegistryEntry {
     repoUrl: string;
     subPath: string;
     installedAt: string;
+    needsRestart?: boolean;
 }
 
 export interface PluginCandidate {
     subPath: string;
     dirName: string;
     pluginName: string;
+    needsRestart: boolean;
 }
 
 export interface ReplaceConfirm {
@@ -44,7 +46,7 @@ export interface ReplaceConfirm {
 }
 
 export type InstallResult =
-    | { ok: true; entry: RegistryEntry; message: string; }
+    | { ok: true; entry: RegistryEntry; message: string; needsRestart: boolean; }
     | { ok: false; error: string; candidates?: PluginCandidate[]; needsReplaceConfirm?: ReplaceConfirm; };
 
 export type ListResult =
@@ -58,7 +60,7 @@ export interface ProgressState {
 }
 
 export type ActionResult =
-    | { ok: true; message: string; entry?: RegistryEntry; }
+    | { ok: true; message: string; entry?: RegistryEntry; needsRestart?: boolean; }
     | { ok: false; error: string; };
 
 // Only plain https://github.com/owner/repo links (optional .git / trailing
@@ -298,6 +300,22 @@ function parsePluginName(source: string, fallback: string): string {
     return match ? match[1].trim() : fallback;
 }
 
+// A plugin declares whether installing/updating it needs a Discord restart
+// via plugin.json ("needsRestart": true) or README.md frontmatter
+// (needsRestart: true). No marker means no restart prompt.
+async function readNeedsRestart(dir: string): Promise<boolean> {
+    try {
+        const meta = JSON.parse(await readFile(join(dir, "plugin.json"), "utf8"));
+        if (typeof meta?.needsRestart === "boolean") return meta.needsRestart;
+    } catch { /* no plugin.json, fall through to README frontmatter */ }
+    try {
+        const readme = await readFile(join(dir, "README.md"), "utf8");
+        const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---/.exec(readme);
+        if (frontmatter) return /^needsRestart:\s*true\s*$/m.test(frontmatter[1]);
+    } catch { /* no README either */ }
+    return false;
+}
+
 async function inspectDir(dir: string, subPath: string, fallbackName: string): Promise<PluginCandidate | null> {
     for (const file of ["index.ts", "index.tsx"]) {
         const indexPath = join(dir, file);
@@ -306,7 +324,7 @@ async function inspectDir(dir: string, subPath: string, fallbackName: string): P
         if (!source.includes("definePlugin")) return null;
         const dirName = subPath === "." ? fallbackName : basename(dir);
         if (!DIR_NAME_RE.test(dirName)) return null;
-        return { subPath, dirName, pluginName: parsePluginName(source, dirName) };
+        return { subPath, dirName, pluginName: parsePluginName(source, dirName), needsRestart: await readNeedsRestart(dir) };
     }
     return null;
 }
@@ -406,7 +424,8 @@ async function installInternal(url: string, subPath: string | undefined, replace
         dirName: candidate.dirName,
         repoUrl: normalized,
         subPath: candidate.subPath,
-        installedAt: existingEntry?.installedAt ?? new Date().toISOString()
+        installedAt: existingEntry?.installedAt ?? new Date().toISOString(),
+        needsRestart: candidate.needsRestart
     };
     await writeRegistry(root, [...registry.filter(e => e.dirName !== entry.dirName), entry]);
 
@@ -420,6 +439,7 @@ async function installInternal(url: string, subPath: string | undefined, replace
         return {
             ok: true,
             entry,
+            needsRestart: candidate.needsRestart,
             message: `「${entry.name}」已获取并构建成功，源码已自动下载到 ${root} 并注入。重启 Discord 后生效，之后粘贴链接获取插件不用再下载源码。`
         };
     }
@@ -428,6 +448,7 @@ async function installInternal(url: string, subPath: string | undefined, replace
     return {
         ok: true,
         entry,
+        needsRestart: candidate.needsRestart,
         message: existingEntry || destExists
             ? `「${entry.name}」已替换为 ${normalized} 的版本并构建成功。重启 Discord 后生效。`
             : `「${entry.name}」已下载、构建成功，默认不启用。重启 Discord 后，在插件列表搜索「${entry.name}」手动打开开关。`
@@ -473,7 +494,7 @@ export async function update(_event: IpcMainInvokeEvent, name: string): Promise<
             if (!entry) return { ok: false, error: `注册表里没有「${name}」，无法更新。` };
             const result = await installInternal(entry.repoUrl, entry.subPath, true);
             return result.ok
-                ? { ok: true, message: result.message, entry: result.entry }
+                ? { ok: true, message: result.message, entry: result.entry, needsRestart: result.needsRestart }
                 : { ok: false, error: result.error };
         } catch (e) {
             return { ok: false, error: e instanceof Error ? e.message : String(e) };
@@ -490,6 +511,7 @@ export async function uninstall(_event: IpcMainInvokeEvent, name: string): Promi
             if (!entry) return { ok: false, error: `注册表里没有「${name}」，无法卸载。` };
 
             const dest = join(root, "src", "userplugins", entry.dirName);
+            const needsRestart = entry.needsRestart ?? await readNeedsRestart(dest);
             const backup = join(cacheDir(root), `.backup-${entry.dirName}-${Date.now()}`);
             await mkdir(cacheDir(root), { recursive: true });
             const hadDir = await exists(dest);
@@ -504,7 +526,7 @@ export async function uninstall(_event: IpcMainInvokeEvent, name: string): Promi
 
             if (hadDir) await rm(backup, { recursive: true, force: true }).catch(() => { });
             await writeRegistry(root, registry.filter(e => e.dirName !== entry.dirName));
-            return { ok: true, message: `「${entry.name}」已卸载并重新构建。重启 Discord 后从插件列表消失。缓存仓库还留在 .github-plugin-cache 里，可手动删除。` };
+            return { ok: true, needsRestart, message: `「${entry.name}」已卸载并重新构建。重启 Discord 后从插件列表消失。缓存仓库还留在 .github-plugin-cache 里，可手动删除。` };
         } catch (e) {
             return { ok: false, error: e instanceof Error ? e.message : String(e) };
         }

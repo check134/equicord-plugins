@@ -17,6 +17,7 @@
  */
 
 import { definePluginSettings } from "@api/Settings";
+import { relaunch } from "@utils/native";
 import definePlugin, { OptionType, PluginNative } from "@utils/types";
 import { createRoot, React, useEffect, useState } from "@webpack/common";
 
@@ -34,6 +35,69 @@ const settings = definePluginSettings({
 
 const CONTAINER_ID = "vc-github-plugin-manager";
 const BADGE_CLASS = "vc-github-external-badge";
+const RESTART_BAR_ID = "vc-github-plugin-manager-restart-bar";
+
+function showRestartBar(message: string) {
+    document.getElementById(RESTART_BAR_ID)?.remove();
+
+    const bar = document.createElement("div");
+    bar.id = RESTART_BAR_ID;
+    Object.assign(bar.style, {
+        position: "fixed",
+        left: "50%",
+        bottom: "16px",
+        transform: "translateX(-50%)",
+        zIndex: "9999",
+        display: "flex",
+        gap: "12px",
+        alignItems: "center",
+        maxWidth: "min(720px, calc(100vw - 32px))",
+        padding: "12px 16px",
+        borderRadius: "8px",
+        background: "var(--card-background-default, #2b2d31)",
+        border: "1px solid var(--border-subtle, rgba(255,255,255,0.12))",
+        boxShadow: "0 8px 24px rgba(0,0,0,0.45)",
+        color: "var(--text-normal, #dbdee1)",
+        fontSize: "14px",
+        lineHeight: "1.5"
+    });
+
+    const text = document.createElement("span");
+    text.textContent = message;
+    text.style.flex = "1";
+
+    const restartButton = document.createElement("button");
+    restartButton.textContent = "立即重启";
+    Object.assign(restartButton.style, {
+        height: "32px",
+        padding: "0 14px",
+        borderRadius: "8px",
+        border: "none",
+        background: "var(--brand-500, #5865f2)",
+        color: "#fff",
+        fontWeight: "600",
+        cursor: "pointer",
+        flexShrink: "0"
+    });
+    restartButton.onclick = () => relaunch();
+
+    const closeButton = document.createElement("button");
+    closeButton.textContent = "稍后";
+    Object.assign(closeButton.style, {
+        height: "32px",
+        padding: "0 14px",
+        borderRadius: "8px",
+        border: "none",
+        background: "var(--button-secondary-background, #4e5058)",
+        color: "#fff",
+        cursor: "pointer",
+        flexShrink: "0"
+    });
+    closeButton.onclick = () => bar.remove();
+
+    bar.append(text, restartButton, closeButton);
+    document.body.appendChild(bar);
+}
 
 // Names of plugins installed through this manager, for badge matching.
 let externalNames = new Set<string>();
@@ -197,6 +261,7 @@ function ManagerCard() {
             if (result.ok) {
                 setStatus(result.message);
                 setUrl("");
+                if (result.needsRestart) showRestartBar("插件已获取并构建完成，重启 Discord 后生效。");
             } else if (result.needsReplaceConfirm) {
                 const r = result.needsReplaceConfirm;
                 setBusy(false);
@@ -245,6 +310,7 @@ function ManagerCard() {
             const result = await Native.update(entry.name);
             setIsError(!result.ok);
             setStatus(result.ok ? result.message : result.error);
+            if (result.ok && result.needsRestart) showRestartBar(`「${entry.name}」已更新，重启 Discord 后生效。`);
         } catch (e) {
             setIsError(true);
             setStatus(`更新失败：${e instanceof Error ? e.message : String(e)}`);
@@ -263,6 +329,7 @@ function ManagerCard() {
             const result = await Native.uninstall(entry.name);
             setIsError(!result.ok);
             setStatus(result.ok ? result.message : result.error);
+            if (result.ok && result.needsRestart) showRestartBar(`「${entry.name}」已卸载，重启 Discord 后从插件列表消失。`);
         } catch (e) {
             setIsError(true);
             setStatus(`卸载失败：${e instanceof Error ? e.message : String(e)}`);
@@ -431,6 +498,7 @@ export default definePlugin({
         container?.remove();
         container = null;
         document.querySelectorAll(`.${BADGE_CLASS}`).forEach(el => el.remove());
+        document.getElementById(RESTART_BAR_ID)?.remove();
         externalNames = new Set();
     }
 });
