@@ -16,6 +16,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+import { plugins } from "@api/PluginManager";
 import { definePluginSettings } from "@api/Settings";
 import definePlugin, { OptionType, PluginNative } from "@utils/types";
 
@@ -39,10 +40,10 @@ const settings = definePluginSettings({
         description: "翻译右键菜单中的插件菜单项（不翻译消息内容）",
         default: true
     },
-    autoTranslateMissing: {
+    autoTranslateMissingV2: {
         type: OptionType.BOOLEAN,
-        description: "词典没有的英文自动翻译兜底（菜单、悬停提示、弹窗、通知、设置页；不翻译聊天消息和用户名）",
-        default: true
+        description: "自动翻译兜底（默认关闭；界面靠内置词典手动汉化，想开再打开）",
+        default: false
     },
     deeplxKey: {
         type: OptionType.STRING,
@@ -77,7 +78,9 @@ const MENU_SELECTOR = "[role=\"menu\"]";
 const MENU_ITEM_SELECTOR = "[role=\"menuitem\"], [role=\"menuitemcheckbox\"], [role=\"menuitemradio\"]";
 
 // Never touch code editors, inputs or plugin/author names.
-const SKIP_SELECTOR = "script, style, textarea, input, code, pre, [contenteditable=\"true\"], [class*=\"monaco\"], .vc-addon-name, .vc-addon-author, .vc-author-modal-name";
+// Manager/backup cards are already Chinese and list plugin names,
+// directory names and repo URLs verbatim: never translate inside them.
+const SKIP_SELECTOR = "script, style, textarea, input, code, pre, [contenteditable=\"true\"], [class*=\"monaco\"], .vc-addon-name, .vc-addon-author, .vc-author-modal-name, #vc-github-plugin-manager, #vc-plugin-backup, #vc-github-plugin-manager-restart-bar, #vc-plugin-backup-restart-bar";
 
 // Distinctive phrases that identify a Vencord confirm dialog
 // (Discord modals carry no vc- class of their own).
@@ -139,9 +142,15 @@ function normalize(text: string): string {
     return text.replace(/\s+/g, " ").replace(/[‘’]/g, "'").replace(/[“”]/g, "\"").trim();
 }
 
+function isPluginName(text: string): boolean {
+    try { return text in plugins; } catch { return false; }
+}
+
 function lookup(raw: string, uiOnly = false): string | undefined {
     const text = normalize(raw);
     if (!text) return undefined;
+    // Plugin names stay English for search, even on exact dictionary hits.
+    if (isPluginName(text)) return undefined;
     const exact = uiTranslations[text]
         ?? (!uiOnly && settings.store.translatePluginDescriptions ? pluginDescriptionTranslations[text] : undefined);
     if (exact) return exact;
@@ -152,7 +161,7 @@ function lookup(raw: string, uiOnly = false): string | undefined {
 }
 
 // --- Auto-translate fallback for strings missing from the dictionary ---
-const AUTO_CACHE_KEY = "vencordZhCN-auto-cache-v1";
+const AUTO_CACHE_KEY = "vencordZhCN-auto-cache-v3"; // v3 drops mistranslated plugin/dir names cached by v1
 const autoCache = new Map<string, string>();
 const autoPending = new Set<string>();
 let autoCacheLoaded = false;
@@ -178,12 +187,24 @@ function looksLikeUiEnglish(text: string): boolean {
     if (/[\u4e00-\u9fff]/.test(text)) return false;
     if (!/[A-Za-z]{2,}/.test(text)) return false;
     if (/https?:\/\/|@|#[0-9a-fA-F]{3,8}\b/.test(text)) return false;
-    if (/^[A-Z0-9_.-]+$/.test(text) && !text.includes(" ")) return false;
+    // Paths, directory names, file names, repo addresses, code identifiers.
+    if (/[\\/]/.test(text)) return false;
+    if (/\.(?:ts|tsx|js|jsx|json|css|md|zip|exe|bat|ps1)$/i.test(text)) return false;
+    if (isPluginName(text)) return false;
+    if (!text.includes(" ")) {
+        // Single token: CamelCase/camelCase identifiers (GitHubPluginManager,
+        // pluginBackup), ALL-CAPS and Capitalized proper nouns (Checkra)
+        // are names, not UI sentences. Dictionary covers real one-word labels.
+        if (/[a-z][A-Z]|[A-Z]{2,}[a-z]/.test(text)) return false;
+        if (/^[A-Z0-9_.-]+$/.test(text)) return false;
+        if (/^[A-Z][a-z]+$/.test(text)) return false;
+        if (/^[a-z]+[A-Z0-9]/.test(text)) return false;
+    }
     return true;
 }
 
 function queueAutoTranslate(node: Text, raw: string) {
-    if (!settings.store.autoTranslateMissing) return;
+    if (!settings.store.autoTranslateMissingV2) return;
     const text = normalize(raw);
     if (!looksLikeUiEnglish(text)) return;
     loadAutoCache();
@@ -410,13 +431,20 @@ function schedule(records: MutationRecord[]) {
 
 export default definePlugin({
     name: "VencordZhCN",
-    description: "将 Vencord 设置界面、右键菜单、悬停提示、弹窗和通知汉化为简体中文，词典没有的自动翻译（插件名保留英文，方便搜索）",
+    description: "将 Vencord 设置界面、右键菜单、悬停提示、弹窗和通知汉化为简体中文（内置词典，插件名保留英文方便搜索）",
     searchTerms: ["汉化", "中文", "Chinese", "zh-CN", "localisation", "localization"],
     tags: ["Appearance", "Utility"],
     authors: [{ name: "VencordZhCN contributors", id: 0n }],
     settings,
 
     start() {
+        // Drop auto-translate caches: v1/v2 contain mistranslated plugin
+        // and directory names (e.g. Checkra) that must not linger.
+        try {
+            localStorage.removeItem("vencordZhCN-auto-cache-v1");
+            localStorage.removeItem("vencordZhCN-auto-cache-v2");
+        } catch { /* best-effort */ }
+        autoCache.clear();
         translateAll();
         observer = new MutationObserver(schedule);
         observer.observe(document.body, {
