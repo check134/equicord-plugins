@@ -17,7 +17,9 @@
  */
 
 import { definePluginSettings } from "@api/Settings";
-import definePlugin, { OptionType } from "@utils/types";
+import definePlugin, { OptionType, PluginNative } from "@utils/types";
+
+const Native = VencordNative.pluginHelpers.VencordZhCN as PluginNative<typeof import("./native")>;
 
 import { pluginDescriptionTranslations, uiTranslations } from "./translations";
 
@@ -31,6 +33,21 @@ const settings = definePluginSettings({
         type: OptionType.BOOLEAN,
         description: "翻译设置侧边栏中的 Vencord 菜单项",
         default: true
+    },
+    translateContextMenus: {
+        type: OptionType.BOOLEAN,
+        description: "翻译右键菜单中的插件菜单项（不翻译消息内容）",
+        default: true
+    },
+    autoTranslateMissing: {
+        type: OptionType.BOOLEAN,
+        description: "词典没有的英文自动翻译兜底（菜单、悬停提示、弹窗、通知、设置页；不翻译聊天消息和用户名）",
+        default: true
+    },
+    deeplxKey: {
+        type: OptionType.STRING,
+        description: "DeepLX Key（可选，只填 Key，在 connect.linux.do 获取；不填则用 Google 免费接口自动翻译）",
+        default: ""
     }
 });
 
@@ -46,8 +63,18 @@ const SCOPE_SELECTOR = [
     "[class*=\"vc-author-modal\"]",
     "[class*=\"vc-plugin-ui-elements\"]",
     ".vc-notification-root",
-    "[class*=\"vc-notification-log\"]"
+    "[class*=\"vc-notification-log\"]",
+    "[role=\"tooltip\"]",
+    "[class*=\"vc-toast\"]"
 ].join(", ");
+
+// Context menus: Discord renders them as role="menu" with
+// role="menuitem" children. Only text inside a menu item is translated,
+// with exact dictionary matches, so message content, usernames and
+// server names (which never live inside a menu item label) are untouched.
+// Quick-reaction buttons in the message menu are not menu items either.
+const MENU_SELECTOR = "[role=\"menu\"]";
+const MENU_ITEM_SELECTOR = "[role=\"menuitem\"], [role=\"menuitemcheckbox\"], [role=\"menuitemradio\"]";
 
 // Never touch code editors, inputs or plugin/author names.
 const SKIP_SELECTOR = "script, style, textarea, input, code, pre, [contenteditable=\"true\"], [class*=\"monaco\"], .vc-addon-name, .vc-addon-author, .vc-author-modal-name";
@@ -103,7 +130,8 @@ const PATTERNS: [RegExp, string][] = [
     [/^Update to (.+)$/, "更新到 $1"],
     [/^Last checked: (.+)$/, "上次检查：$1"],
     [/^(\d+) plugins? enabled$/, "已启用 $1 个插件"],
-    [/^(\d+) themes? installed \((\d+) local, (\d+) online\) · (\d+) enabled$/, "已安装 $1 个主题（本地 $2 个，在线 $3 个）· 已启用 $4 个"]
+    [/^(\d+) themes? installed \((\d+) local, (\d+) online\) · (\d+) enabled$/, "已安装 $1 个主题（本地 $2 个，在线 $3 个）· 已启用 $4 个"],
+    [/^Move to Page (\d+)$/, "移至第 $1 页"]
 ];
 
 /** Collapse whitespace and unify quotes so JSX line breaks still match. */
@@ -111,11 +139,11 @@ function normalize(text: string): string {
     return text.replace(/\s+/g, " ").replace(/[‘’]/g, "'").replace(/[“”]/g, "\"").trim();
 }
 
-function lookup(raw: string): string | undefined {
+function lookup(raw: string, uiOnly = false): string | undefined {
     const text = normalize(raw);
     if (!text) return undefined;
     const exact = uiTranslations[text]
-        ?? (settings.store.translatePluginDescriptions ? pluginDescriptionTranslations[text] : undefined);
+        ?? (!uiOnly && settings.store.translatePluginDescriptions ? pluginDescriptionTranslations[text] : undefined);
     if (exact) return exact;
     for (const [pattern, replacement] of PATTERNS) {
         if (pattern.test(text)) return text.replace(pattern, replacement);
@@ -123,12 +151,81 @@ function lookup(raw: string): string | undefined {
     return undefined;
 }
 
-function translateTextNode(node: Text) {
+// --- Auto-translate fallback for strings missing from the dictionary ---
+const AUTO_CACHE_KEY = "vencordZhCN-auto-cache-v1";
+const autoCache = new Map<string, string>();
+const autoPending = new Set<string>();
+let autoCacheLoaded = false;
+
+function loadAutoCache() {
+    if (autoCacheLoaded) return;
+    autoCacheLoaded = true;
+    try {
+        const raw = localStorage.getItem(AUTO_CACHE_KEY);
+        if (raw) for (const [k, v] of Object.entries(JSON.parse(raw))) if (typeof v === "string") autoCache.set(k, v);
+    } catch { /* cache is best-effort */ }
+}
+
+function saveAutoCache() {
+    try {
+        const entries = [...autoCache.entries()].slice(-2000);
+        localStorage.setItem(AUTO_CACHE_KEY, JSON.stringify(Object.fromEntries(entries)));
+    } catch { /* cache is best-effort */ }
+}
+
+function looksLikeUiEnglish(text: string): boolean {
+    if (text.length < 2 || text.length > 300) return false;
+    if (/[\u4e00-\u9fff]/.test(text)) return false;
+    if (!/[A-Za-z]{2,}/.test(text)) return false;
+    if (/https?:\/\/|@|#[0-9a-fA-F]{3,8}\b/.test(text)) return false;
+    if (/^[A-Z0-9_.-]+$/.test(text) && !text.includes(" ")) return false;
+    return true;
+}
+
+function queueAutoTranslate(node: Text, raw: string) {
+    if (!settings.store.autoTranslateMissing) return;
+    const text = normalize(raw);
+    if (!looksLikeUiEnglish(text)) return;
+    loadAutoCache();
+    const cached = autoCache.get(text);
+    if (cached) {
+        const leading = raw.match(/^\s*/)?.[0] ?? "";
+        const trailing = raw.match(/\s*$/)?.[0] ?? "";
+        node.nodeValue = leading + cached + trailing;
+        return;
+    }
+    if (autoPending.has(text)) return;
+    autoPending.add(text);
+    Native.autoTranslate(text, settings.store.deeplxKey ?? "").then(translated => {
+        autoPending.delete(text);
+        if (!translated || translated === text) return;
+        autoCache.set(text, translated);
+        saveAutoCache();
+        // Apply to any still-visible node with the same original text.
+        if (node.isConnected && normalize(node.nodeValue ?? "") === text) node.nodeValue = translated;
+        scheduleAutoApply();
+    }).catch(() => autoPending.delete(text));
+}
+
+let autoApplyScheduled = false;
+function scheduleAutoApply() {
+    if (autoApplyScheduled) return;
+    autoApplyScheduled = true;
+    requestAnimationFrame(() => {
+        autoApplyScheduled = false;
+        if (observer) translateAll();
+    });
+}
+
+function translateTextNode(node: Text, uiOnly = false, allowAuto = false) {
     const raw = node.nodeValue;
     if (!raw) return;
     if (!raw.trim()) return;
-    const translated = lookup(raw);
-    if (!translated || translated === normalize(raw)) return;
+    const translated = lookup(raw, uiOnly);
+    if (!translated || translated === normalize(raw)) {
+        if (allowAuto) queueAutoTranslate(node, raw);
+        return;
+    }
     // Preserve surrounding whitespace so inline layout does not shift.
     const leading = raw.match(/^\s*/)?.[0] ?? "";
     const trailing = raw.match(/\s*$/)?.[0] ?? "";
@@ -153,7 +250,7 @@ function translateAttributes(root: ParentNode) {
     }
 }
 
-function translateTree(root: ParentNode) {
+function translateTree(root: ParentNode, allowAuto = true) {
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
         acceptNode(node) {
             const parent = node.parentElement;
@@ -165,8 +262,45 @@ function translateTree(root: ParentNode) {
     const nodes: Text[] = [];
     let current: Node | null;
     while ((current = walker.nextNode())) nodes.push(current as Text);
-    for (const node of nodes) translateTextNode(node);
+    const auto = allowAuto && !(root instanceof Element && root.closest('[class*="vc-changelog"], [class*="vc-notification-log"]'));
+    for (const node of nodes) translateTextNode(node, false, auto);
     translateAttributes(root);
+}
+
+function translateMenus() {
+    if (!settings.store.translateContextMenus) return;
+    for (const menu of document.querySelectorAll<HTMLElement>(MENU_SELECTOR)) {
+        const walker = document.createTreeWalker(menu, NodeFilter.SHOW_TEXT, {
+            acceptNode(node) {
+                const parent = node.parentElement;
+                if (!parent || parent.closest(SKIP_SELECTOR)) return NodeFilter.FILTER_REJECT;
+                // Only menu item labels, and only for this menu (a submenu
+                // is its own role="menu" and gets its own pass).
+                if (!parent.closest(MENU_ITEM_SELECTOR)) return NodeFilter.FILTER_REJECT;
+                if (parent.closest(MENU_SELECTOR) !== menu) return NodeFilter.FILTER_REJECT;
+                return NodeFilter.FILTER_ACCEPT;
+            }
+        });
+        const nodes: Text[] = [];
+        let current: Node | null;
+        while ((current = walker.nextNode())) nodes.push(current as Text);
+        // UI dictionary only: plugin descriptions never appear in menus.
+        for (const node of nodes) translateTextNode(node, true, true);
+
+        // aria-label / title on menu items and menu groups.
+        const labelled = menu.querySelectorAll<HTMLElement>(
+            `${MENU_ITEM_SELECTOR.split(", ").map(s => `${s}[aria-label], ${s}[title]`).join(", ")}, [role="group"][aria-label]`
+        );
+        for (const el of labelled) {
+            if (el.closest(MENU_SELECTOR) !== menu) continue;
+            for (const attr of ["aria-label", "title"] as const) {
+                const value = el.getAttribute(attr);
+                if (!value) continue;
+                const translated = lookup(value, true);
+                if (translated && translated !== value) el.setAttribute(attr, translated);
+            }
+        }
+    }
 }
 
 function translateSidebar() {
@@ -226,7 +360,12 @@ function translateDialogs() {
     for (const dialog of document.querySelectorAll<HTMLElement>("[role=\"dialog\"]")) {
         if (dialog.querySelector(SCOPE_SELECTOR)) continue; // handled as a scope root
         const text = dialog.textContent ?? "";
-        if (DIALOG_MARKERS.some(marker => text.includes(marker))) translateTree(dialog);
+        const isVencordDialog = DIALOG_MARKERS.some(marker => text.includes(marker))
+            || !!dialog.querySelector("[class*=\"vc-\"]");
+        // Vencord/plugin dialogs: dictionary + auto fallback.
+        // Other Discord dialogs: dictionary exact matches only, so
+        // usernames and user content inside them are never auto-translated.
+        translateTree(dialog, isVencordDialog);
     }
 }
 
@@ -234,6 +373,7 @@ function translateAll() {
     for (const root of document.querySelectorAll(SCOPE_SELECTOR)) translateTree(root);
     translateDialogs();
     translateSidebar();
+    translateMenus();
 }
 
 function isRelevant(records: MutationRecord[]): boolean {
@@ -241,10 +381,13 @@ function isRelevant(records: MutationRecord[]): boolean {
     // Vencord settings surface, a dialog, or the settings sidebar changes.
     for (const record of records) {
         const target = record.target instanceof Element ? record.target : record.target.parentElement;
-        if (target?.closest(SCOPE_SELECTOR) || target?.closest("[role=\"dialog\"]")) return true;
+        if (target?.closest(SCOPE_SELECTOR) || target?.closest("[role=\"dialog\"]")
+            || target?.closest(MENU_SELECTOR) || target?.closest("[role=\"tooltip\"]")) return true;
         for (const added of record.addedNodes) {
             if (!(added instanceof Element)) continue;
             if (added.matches(SCOPE_SELECTOR) || added.querySelector(SCOPE_SELECTOR)) return true;
+            if (added.matches(MENU_SELECTOR) || added.querySelector(MENU_SELECTOR)) return true;
+            if (added.matches("[role=\"tooltip\"]") || added.querySelector("[role=\"tooltip\"]")) return true;
             const text = added.textContent ?? "";
             if (text.includes("Vencord Settings") || text.includes("Equicord Settings")
                 || DIALOG_MARKERS.some(marker => text.includes(marker))) return true;
@@ -267,7 +410,7 @@ function schedule(records: MutationRecord[]) {
 
 export default definePlugin({
     name: "VencordZhCN",
-    description: "将 Vencord 设置界面汉化为简体中文（插件名保留英文，方便搜索）",
+    description: "将 Vencord 设置界面、右键菜单、悬停提示、弹窗和通知汉化为简体中文，词典没有的自动翻译（插件名保留英文，方便搜索）",
     searchTerms: ["汉化", "中文", "Chinese", "zh-CN", "localisation", "localization"],
     tags: ["Appearance", "Utility"],
     authors: [{ name: "VencordZhCN contributors", id: 0n }],
