@@ -53,6 +53,50 @@ function containsOwnAvatar(root: Element) {
 
 const decorOverlays = new WeakMap<HTMLImageElement, HTMLImageElement>();
 const decorRetries = new WeakMap<HTMLImageElement, number>();
+const decorPairs = new Set<{ img: HTMLImageElement; overlay: HTMLImageElement; }>();
+
+// 找元素的定位包含块（最近的非 static 祖先，含自身）
+function containingBlock(el: Element): HTMLElement | null {
+    let n: Element | null = el;
+    while (n) {
+        if (getComputedStyle(n).position !== "static") return n as HTMLElement;
+        n = n.parentElement;
+    }
+    return null;
+}
+
+// 按头像真实位置居中：用 offsetLeft/offsetTop 链算头像中心点
+// （相对叠加层的包含块 padding 边），再 translate(-50%,-50%) 对齐中心。
+// 不用 getBoundingClientRect 像素差：rect 受缩放/变换/滚动影响，
+// 旧版算出的坐标会偏（框偏左下、压住名字），offset 链是布局坐标不受影响。
+function positionDecor(img: HTMLImageElement, overlay: HTMLImageElement): boolean {
+    const w = img.offsetWidth, h = img.offsetHeight;
+    if (!w || !h || !overlay.parentElement) return false;
+    const block = containingBlock(overlay.parentElement);
+    if (!block) return false;
+    let x = img.offsetLeft + w / 2;
+    let y = img.offsetTop + h / 2;
+    let op = img.offsetParent as HTMLElement | null;
+    while (op && op !== block) {
+        x += op.clientLeft + op.offsetLeft;
+        y += op.clientTop + op.offsetTop;
+        op = op.offsetParent as HTMLElement | null;
+    }
+    if (op !== block) return false; // 头像不在同一包含块链上，别乱放
+    const scale = settings.store.scale / 100;
+    overlay.style.width = `${w * scale}px`;
+    overlay.style.height = `${h * scale}px`;
+    overlay.style.left = `${x}px`;
+    overlay.style.top = `${y}px`;
+    return true;
+}
+
+function repositionAll() {
+    for (const pair of [...decorPairs]) {
+        if (!pair.img.isConnected || !pair.overlay.isConnected) { decorPairs.delete(pair); continue; }
+        positionDecor(pair.img, pair.overlay);
+    }
+}
 
 function addDecor(img: HTMLImageElement) {
     if (!settings.store.showLocal || !images.decor || processedAvatars.has(img)) return;
@@ -60,7 +104,7 @@ function addDecor(img: HTMLImageElement) {
     const parent = img.parentElement;
     if (!parent) return;
     const existing = decorOverlays.get(img);
-    if (existing?.isConnected) { processedAvatars.add(img); return; }
+    if (existing?.isConnected) { processedAvatars.add(img); positionDecor(img, existing); return; }
     // 头像还没布局（尺寸为 0）时先不标记，稍后重试，避免算出错误位置
     const w = img.offsetWidth, h = img.offsetHeight;
     if (!w || !h) {
@@ -69,22 +113,25 @@ function addDecor(img: HTMLImageElement) {
         return;
     }
     processedAvatars.add(img);
-    if (getComputedStyle(parent).position === "static") parent.style.position = "relative";
-    // 关键修复：消息区头像的父元素是整条消息容器（宽高远大于头像），
-    // 旧版用百分比相对父元素定位，头像框被撑成消息大小、飘到右侧。
-    // 改为按头像本身的实际位置/尺寸算像素坐标，相对父元素绝对定位居中套住头像。
-    const scale = settings.store.scale / 100;
-    const ow = w * scale, oh = h * scale;
-    const imgRect = img.getBoundingClientRect();
-    const parentRect = parent.getBoundingClientRect();
-    const left = imgRect.left - parentRect.left - parent.clientLeft + parent.scrollLeft - (ow - w) / 2;
-    const top = imgRect.top - parentRect.top - parent.clientTop + parent.scrollTop - (oh - h) / 2;
+    // 宿主：一般插在头像紧后面（同包含块、DOM 顺序在名字之前，不压名字）；
+    // 父元素是刚好包住头像且 overflow 裁剪的圆角 wrapper 时，改挂到上一层免得框边被裁。
+    let host: HTMLElement = parent;
+    const pcs = getComputedStyle(parent);
+    if ((pcs.overflowX === "hidden" || pcs.overflowX === "clip" || pcs.overflowY === "hidden" || pcs.overflowY === "clip")
+        && parent.offsetWidth <= w * 1.1 && parent.offsetHeight <= h * 1.1 && parent.parentElement) {
+        host = parent.parentElement;
+    }
+    if (!containingBlock(host)) host.style.position = "relative";
     const overlay = document.createElement("img");
     overlay.className = OVERLAY;
     overlay.src = images.decor;
-    overlay.style.cssText = `position:absolute;left:${left}px;top:${top}px;width:${ow}px;height:${oh}px;max-width:none;max-height:none;margin:0;padding:0;display:block;pointer-events:none;z-index:2;object-fit:contain`;
+    // z-index:0 + 紧跟头像插入：盖住头像本身，但名字等后续内容画在它上面，不挡名字
+    overlay.style.cssText = "position:absolute;transform:translate(-50%,-50%);max-width:none;max-height:none;margin:0;padding:0;display:block;pointer-events:none;z-index:0;object-fit:contain";
+    if (host === parent) img.after(overlay);
+    else host.appendChild(overlay);
+    if (!positionDecor(img, overlay)) { overlay.remove(); return; }
     decorOverlays.set(img, overlay);
-    parent.appendChild(overlay);
+    decorPairs.add({ img, overlay });
 }
 
 function applyBanner(el: HTMLElement) {
@@ -157,6 +204,7 @@ function process(root: Element) {
 
 function flush() {
     timer = null;
+    repositionAll(); // 布局变化（新消息/图片加载）后把框重新对齐头像中心
     injectModalButtons();
     const nodes = [...queue];
     queue.clear();
@@ -170,6 +218,7 @@ function schedule(node: Element) {
 }
 
 function cleanup() {
+    decorPairs.clear();
     document.querySelectorAll(`.${OVERLAY},.${FRAME_OVERLAY},.${NAMEPLATE}`).forEach(el => el.remove());
     bannerOriginals.forEach((css, el) => { el.style.cssText = css; });
     bannerOriginals.clear();
@@ -456,6 +505,7 @@ export default definePlugin({
     settings,
     start() {
         loadAll();
+        window.addEventListener("resize", repositionAll);
         document.addEventListener("click", trackModalClick, true);
         observer = new MutationObserver(mutations => {
             for (const m of mutations) {
@@ -473,6 +523,7 @@ export default definePlugin({
         observer = null;
         if (timer) clearTimeout(timer);
         queue.clear();
+        window.removeEventListener("resize", repositionAll);
         document.removeEventListener("click", trackModalClick, true);
         document.querySelectorAll("." + MODAL_BTN).forEach(el => el.remove());
         cleanup();
