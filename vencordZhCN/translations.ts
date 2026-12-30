@@ -4221,6 +4221,16 @@ export const uiTranslations: Record<string, string> = {
     "Max": "最高",
     "Next": "下一个",
 
+    "Header Button": "顶栏按钮",
+    "Show a badge button in the top right header bar (Equicord)": "在右上角顶栏显示勋章按钮（Equicord）",
+    "Show Spoofed Presence": "显示伪造的游戏状态",
+    "Broadcast farmed games on your Discord activity status (keep enabled so Game Time credits)": "在 Discord 活动状态广播刷的游戏（保持开启，游戏时长才会计入）",
+    "Auto Start Max All": "启动时自动三个一起刷",
+    "Run All three on Discord startup": "Discord 启动时运行三个一起刷",
+    "Türkçe panel / Turkish dashboard": "土耳其语面板",
+    "Dashboard": "仪表盘",
+    "Badge Farmer dashboard": "勋章农场仪表盘",
+
 };
 
 /**
