@@ -3697,6 +3697,13 @@ export const uiTranslations: Record<string, string> = {
     "which normailze option to use": "要使用的规范化选项",
     "yoooo freaky": "yoooo，很 freaky",
     "{name} on Jellyfin": "{name} 在 Jellyfin 上",
+    "When enabled, Equicord will automatically download and install updates in the background without asking for confirmation. You'll need to restart Discord to apply the changes.": "启用后，Equicord 会在后台自动下载并安装更新，不会请求确认。你需要重启 Discord 才能应用更改。",
+    "Receive a notification when Equicord finishes downloading an update in the background, so you know when to restart Discord.": "当 Equicord 在后台完成下载更新时收到通知，这样你就知道何时重启 Discord。",
+    "Control how Vencord keeps itself up to date. You can choose to update automatically in the background or be notified when new updates are available.": "控制 Vencord 如何保持最新。你可以选择在后台自动更新，或在有新更新时收到通知。",
+    "When enabled, Vencord will automatically download and install updates in the background without asking for confirmation. You'll need to restart Discord to apply the changes.": "启用后，Vencord 会在后台自动下载并安装更新，不会请求确认。你需要重启 Discord 才能应用更改。",
+    "Receive a notification when Vencord finishes downloading an update in the background, so you know when to restart Discord.": "当 Vencord 在后台完成下载更新时收到通知，这样你就知道何时重启 Discord。",
+    "This is the GitHub repository where Vencord fetches updates from.": "这是 Vencord 获取更新的 GitHub 仓库。",
+    "You're running the latest version of Vencord.": "你正在运行最新版 Vencord。",
 };
 
 /**

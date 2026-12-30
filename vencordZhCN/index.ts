@@ -70,6 +70,20 @@ const SIDEBAR_LABELS = [
     "Patch Helper"
 ];
 
+// Panel titles (panelTitle in _core/settings.tsx) differ from sidebar
+// labels, e.g. sidebar "Updater" opens a panel titled "Equicord Updater".
+const PANEL_TITLES = [
+    ...SIDEBAR_LABELS,
+    "Vencord Updater",
+    "Equicord Updater",
+    "Vencord Cloud",
+    "Equicord Cloud",
+    "Vencord Themes",
+    "Equicord Themes",
+    "Vencord Plugins",
+    "Equicord Plugins"
+];
+
 let observer: MutationObserver | null = null;
 let scheduled = false;
 
@@ -161,20 +175,20 @@ function translateSidebar() {
         if (trimmed && SIDEBAR_LABELS.includes(trimmed)) translateTextNode(textNode);
     }
 
-    // The open panel's title (e.g. "Backup & Restore") is rendered by
-    // Discord outside the vc-settings-tab scope. Translate exact sidebar
-    // labels in headings of the surrounding settings dialog only.
+    // The open panel's title (e.g. "Backup & Restore", "Equicord Updater")
+    // is rendered by Discord outside the vc-settings-tab scope and is not
+    // always a heading element. Translate exact panel titles anywhere in
+    // the surrounding settings dialog, outside the scope and sidebar.
     const dialog = header.parentElement?.closest("[role=\"dialog\"]");
     if (!dialog) return;
-    for (const heading of dialog.querySelectorAll("h1, h2, h3, [role=\"heading\"]")) {
-        if (heading.closest(SCOPE_SELECTOR) || container.contains(heading)) continue;
-        const headingWalker = document.createTreeWalker(heading, NodeFilter.SHOW_TEXT);
-        const headingNodes: Text[] = [];
-        while ((node = headingWalker.nextNode())) headingNodes.push(node as Text);
-        for (const textNode of headingNodes) {
-            const trimmed = textNode.nodeValue?.trim();
-            if (trimmed && SIDEBAR_LABELS.includes(trimmed)) translateTextNode(textNode);
-        }
+    const titleWalker = document.createTreeWalker(dialog, NodeFilter.SHOW_TEXT);
+    const titleNodes: Text[] = [];
+    while ((node = titleWalker.nextNode())) titleNodes.push(node as Text);
+    for (const textNode of titleNodes) {
+        const parent = textNode.parentElement;
+        if (!parent || parent.closest(SCOPE_SELECTOR) || container.contains(parent)) continue;
+        const trimmed = textNode.nodeValue?.trim();
+        if (trimmed && PANEL_TITLES.includes(trimmed)) translateTextNode(textNode);
     }
 }
 
