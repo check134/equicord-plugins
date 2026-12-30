@@ -103,3 +103,26 @@
 局限：只接受 `https://github.com/作者/仓库` 链接，不支持私有仓库和指定分支；
 只扫描仓库根目录和一层子目录。这不是插件市场，没有审核和搜索目录。
 更详细的说明见 `githubPluginManager/README.md`。
+
+---
+
+# 预构建包（不用自己构建，推荐普通用户）
+
+每次推送到 main，GitHub Actions 会自动用最新 Vencord 源码 + 本仓库两个插件
+构建一个预构建 zip，发布到本仓库的 Releases（标签 `build-<编号>`），
+同时作为 Actions artifact 上传。
+
+用法：
+
+1. 先装好 Node.js（>= 22，https://nodejs.org 下载 LTS 版）。
+2. 到 Releases 下载最新的 `vencord-zhcn-prebuilt.zip`，解压。
+3. 完全退出 Discord，双击解压出来的 `install.bat` 注入。
+4. 打开 Discord，「设置 → 插件」搜索 `VencordZhCN` 打开汉化；
+   需要插件管理器再打开 `GitHubPluginManager`。
+
+注意：预构建包不是 git 仓库，Discord 里 Vencord 的自动更新对它无效；
+更新时下载新包重新双击 `install.bat` 即可，插件开关设置不会丢。
+GitHubPluginManager 的「从 GitHub 装插件」功能需要源码目录，
+在预构建包下无法工作，想用该功能请按上面的源码版方法安装
+（源码用户也可以用仓库根目录的 `update.bat` 一键拉取、构建、注入，
+把它和 `update.ps1` 一起放在 Vencord 与 vencord-zhcn 两个文件夹的上一级双击即可）。
