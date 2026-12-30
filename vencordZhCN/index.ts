@@ -81,12 +81,14 @@ function lookup(text: string): string | undefined {
 function translateTextNode(node: Text) {
     const raw = node.nodeValue;
     if (!raw) return;
-    const trimmed = raw.trim();
+    const trimmed = raw.trim().replace(/\s+/g, " ");
     if (!trimmed) return;
     const translated = lookup(trimmed);
     if (!translated || translated === trimmed) return;
     // Preserve surrounding whitespace so inline layout does not shift.
-    node.nodeValue = raw.replace(trimmed, translated);
+    const leading = raw.match(/^\s*/)?.[0] ?? "";
+    const trailing = raw.match(/\s*$/)?.[0] ?? "";
+    node.nodeValue = leading + translated + trailing;
 }
 
 function translateAttributes(root: ParentNode) {
@@ -157,6 +159,22 @@ function translateSidebar() {
     for (const textNode of nodes) {
         const trimmed = textNode.nodeValue?.trim();
         if (trimmed && SIDEBAR_LABELS.includes(trimmed)) translateTextNode(textNode);
+    }
+
+    // The open panel's title (e.g. "Backup & Restore") is rendered by
+    // Discord outside the vc-settings-tab scope. Translate exact sidebar
+    // labels in headings of the surrounding settings dialog only.
+    const dialog = header.parentElement?.closest("[role=\"dialog\"]");
+    if (!dialog) return;
+    for (const heading of dialog.querySelectorAll("h1, h2, h3, [role=\"heading\"]")) {
+        if (heading.closest(SCOPE_SELECTOR) || container.contains(heading)) continue;
+        const headingWalker = document.createTreeWalker(heading, NodeFilter.SHOW_TEXT);
+        const headingNodes: Text[] = [];
+        while ((node = headingWalker.nextNode())) headingNodes.push(node as Text);
+        for (const textNode of headingNodes) {
+            const trimmed = textNode.nodeValue?.trim();
+            if (trimmed && SIDEBAR_LABELS.includes(trimmed)) translateTextNode(textNode);
+        }
     }
 }
 
