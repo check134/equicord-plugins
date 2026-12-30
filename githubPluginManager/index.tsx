@@ -30,6 +30,11 @@ const settings = definePluginSettings({
         type: OptionType.BOOLEAN,
         description: "在插件列表里给外部来源插件显示「GitHub · 外部来源」徽标",
         default: true
+    },
+    lastRepoUrl: {
+        type: OptionType.STRING,
+        description: "上次获取成功的 GitHub 仓库地址（自动记住，下次打开插件页自动填好）",
+        default: ""
     }
 });
 
@@ -207,7 +212,7 @@ async function refreshExternalNames() {
 }
 
 function ManagerCard() {
-    const [url, setUrl] = useState("");
+    const [url, setUrl] = useState(() => settings.store.lastRepoUrl ?? "");
     const [entries, setEntries] = useState<RegistryEntry[]>([]);
     const [candidates, setCandidates] = useState<PluginCandidate[]>([]);
     const [status, setStatus] = useState("");
@@ -260,7 +265,8 @@ function ManagerCard() {
             const result = await Native.install(targetUrl, subPath, replaceConfirmed);
             if (result.ok) {
                 setStatus(result.message);
-                setUrl("");
+                settings.store.lastRepoUrl = targetUrl;
+                setUrl(targetUrl);
                 if (result.needsRestart) showRestartBar("插件已获取并构建完成，重启 Discord 后生效。");
             } else if (result.needsReplaceConfirm) {
                 const r = result.needsReplaceConfirm;
@@ -361,6 +367,19 @@ function ManagerCard() {
                         if (e.key === "Enter" && !busy) onInstallClick();
                     }}
                 />
+                {url && (
+                    <button
+                        style={{ ...styles.smallButton, height: 40, padding: "0 12px" }}
+                        disabled={busy}
+                        title="清空输入框和记住的仓库地址"
+                        onClick={() => {
+                            setUrl("");
+                            settings.store.lastRepoUrl = "";
+                        }}
+                    >
+                        清空
+                    </button>
+                )}
                 <button style={{ ...styles.button, opacity: busy ? 0.6 : 1 }} disabled={busy} onClick={onInstallClick}>
                     {busy ? "处理中…" : "获取插件"}
                 </button>
