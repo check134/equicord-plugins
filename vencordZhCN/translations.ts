@@ -4387,6 +4387,8 @@ export const uiTranslations: Record<string, string> = {
     "queued": "排队中",
     "stream": "直播",
 
+    "Join a voice channel before starting.": "开始前先加入语音频道。",
+
 };
 
 /**

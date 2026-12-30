@@ -7,7 +7,7 @@
 
 | 插件 | 版本 | 文件夹 | 功能 |
 | --- | --- | --- | --- |
-| VencordZhCN | 1.0.4 | `vencordZhCN/` | 把 Equicord / Vencord 的设置界面翻译成简体中文：设置侧边栏、插件页、主题/更新/云端/备份等页面框架，以及全部内置插件的简介（Equicord 377 个、Vencord 189 个）。不翻译聊天消息、用户名、服务器名、插件名。插件名保留英文方便搜索，搜简介里的中文关键词也能找插件 |
+| VencordZhCN | 1.0.5 | `vencordZhCN/` | 把 Equicord / Vencord 的设置界面翻译成简体中文：设置侧边栏、插件页、主题/更新/云端/备份等页面框架，以及全部内置插件的简介（Equicord 377 个、Vencord 189 个）。不翻译聊天消息、用户名、服务器名、插件名。插件名保留英文方便搜索，搜简介里的中文关键词也能找插件 |
 | GitHubPluginManager | 1.3.3 | `githubPluginManager/` | 在插件页顶部加一个卡片：粘贴 GitHub 仓库链接即可把外部插件下载到本地、自动重新构建，重启后出现在插件列表，默认不启用，带「GitHub · 外部来源」徽标。卡片里也能更新/卸载已装的外部插件 |
 | TranslateDeepLX | 1.0.0 | `translateDeepLX/` | 翻译消息，支持 DeepLX（免费，填 connect.linux.do 的 Key 即可）、Google 翻译、DeepL、Kagi。基于官方 Translate 插件修改，和官方版不要同时开启 |
 | TriviaAIPlus | 1.0.0 | `triviaAIPlus/` | 用 AI 回答问题：右键消息选「用 AI 回答」。基于内置 TriviaAI 修改，请求走主进程绕开 CORS，中转站（如 mengxiapi）也能用，界面全中文。和内置 TriviaAI 不要同时开启 |
