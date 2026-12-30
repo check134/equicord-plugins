@@ -157,7 +157,6 @@ function process(root: Element) {
 
 function flush() {
     timer = null;
-    injectProfilePanel();
     injectModalButtons();
     const nodes = [...queue];
     queue.clear();
@@ -345,84 +344,6 @@ function PresetGrid({ kind }: { kind: Kind; }) {
     );
 }
 
-// ===== 个人资料编辑页注入 =====
-const PROFILE_PANEL = "vc-local-decor-profile-panel";
-function injectProfilePanel() {
-    if (document.getElementById(PROFILE_PANEL)) return;
-    // 找“主要个人资料”编辑区：标题文字匹配，往上找滚动容器
-    const heads = document.querySelectorAll("h1,h2,h3,div,span");
-    let anchor: Element | null = null;
-    for (const el of heads) {
-        const t = (el.textContent || "").trim();
-        if ((t === "主要个人资料" || t === "Edit Profile" || t === "个人资料") && el.children.length === 0) { anchor = el; break; }
-    }
-    if (!anchor) return;
-    let scope: Element | null = anchor;
-    for (let i = 0; i < 8 && scope; i++) {
-        if (scope.querySelector("input,textarea") || (scope.textContent || "").includes("横幅")) break;
-        scope = scope.parentElement;
-    }
-    const host = (scope as HTMLElement) || anchor.parentElement;
-    if (!host) return;
-    const panel = document.createElement("div");
-    panel.id = PROFILE_PANEL;
-    panel.style.cssText = "margin:16px 0;padding:12px;border:1px solid rgba(255,255,255,.15);border-radius:12px;background:rgba(255,255,255,.04)";
-    panel.innerHTML = `<div style="font-weight:700;margin-bottom:4px">本地装饰（LocalDecor）</div>
-        <div style="font-size:12px;opacity:.8;margin-bottom:8px">商店预设点选本地显示，只自己可见，不购买不审核。自定义图片在插件齿轮设置里选。</div>`;
-    const row = document.createElement("div");
-    row.style.cssText = "display:flex;gap:8px;flex-wrap:wrap";
-    (Object.keys(KIND_LABEL) as Kind[]).forEach(kind => {
-        const btn = document.createElement("button");
-        btn.textContent = "选" + KIND_LABEL[kind] + "预设";
-        btn.style.cssText = "background:#5865f2;color:#fff;border:0;border-radius:8px;padding:6px 12px;cursor:pointer";
-        btn.onclick = () => openPresetModal(kind);
-        row.appendChild(btn);
-    });
-    panel.appendChild(row);
-    host.appendChild(panel);
-}
-
-function openPresetModal(kind: Kind) {
-    document.getElementById("vc-local-decor-modal")?.remove();
-    const modal = document.createElement("div");
-    modal.id = "vc-local-decor-modal";
-    modal.style.cssText = "position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center";
-    const box = document.createElement("div");
-    box.style.cssText = "background:#2b2d31;color:#fff;border-radius:12px;padding:16px;width:min(760px,92vw);max-height:86vh;overflow:auto";
-    box.innerHTML = `<div style="font-weight:700;margin-bottom:8px">Discord 商店${KIND_LABEL[kind]}预设（点选本地显示）</div><div class="vc-ld-body">正在拉商店预设…</div>`;
-    const close = document.createElement("button");
-    close.textContent = "关闭";
-    close.style.cssText = "margin-top:12px;background:#4e5058;color:#fff;border:0;border-radius:8px;padding:6px 16px;cursor:pointer";
-    close.onclick = () => modal.remove();
-    box.appendChild(close);
-    modal.appendChild(box);
-    modal.onclick = e => { if (e.target === modal) modal.remove(); };
-    document.body.appendChild(modal);
-    loadPresets().then(() => {
-        const list = presetCache.get(kind) || [];
-        const body = box.querySelector(".vc-ld-body") as HTMLElement;
-        if (!list.length) { body.textContent = "没拉到商店预设，检查网络后重试"; return; }
-        body.innerHTML = "";
-        const grid = document.createElement("div");
-        grid.style.cssText = "display:grid;grid-template-columns:repeat(auto-fill,88px);gap:8px";
-        for (const pr of list) {
-            const b = document.createElement("button");
-            b.title = pr.name;
-            b.style.cssText = "background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:8px;padding:4px;cursor:pointer;color:#ccc";
-            b.innerHTML = `<img loading="lazy" style="width:100%;height:64px;object-fit:contain"><div style="font-size:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></div>`;
-            (b.querySelector("img") as HTMLImageElement).src = pr.url;
-            (b.querySelector("div") as HTMLElement).textContent = pr.name;
-            b.onclick = async () => { await applyPreset(kind, pr); modal.remove(); };
-            grid.appendChild(b);
-        }
-        body.appendChild(grid);
-    }).catch(() => {
-        const body = box.querySelector(".vc-ld-body") as HTMLElement;
-        if (body) body.textContent = "拉商店预设失败";
-    });
-}
-
-
 // ===== 更改装饰弹窗注入「本地显示」 =====
 // 用户在 Discord 官方弹窗（更改头像装饰/铭牌/边框）里选中商店款，
 // 点底部「本地显示」直接把选中款本地套上，不购买。
@@ -530,7 +451,7 @@ const settings = definePluginSettings({
 
 export default definePlugin({
     name: "LocalDecor",
-    description: "本地头像装饰/横幅/资料边框/铭牌：官方更改弹窗点本地显示套商店款，个人资料页和齿轮里可选预设或本地图片，只自己可见，不购买不审核",
+    description: "本地头像装饰/横幅/资料边框/铭牌：官方更改弹窗点本地显示套商店款，齿轮里可选预设或本地图片，只自己可见，不购买不审核",
     authors: [{ name: "Checkra", id: 0n }],
     settings,
     start() {
@@ -552,8 +473,6 @@ export default definePlugin({
         observer = null;
         if (timer) clearTimeout(timer);
         queue.clear();
-        document.getElementById(PROFILE_PANEL)?.remove();
-        document.getElementById("vc-local-decor-modal")?.remove();
         document.removeEventListener("click", trackModalClick, true);
         document.querySelectorAll("." + MODAL_BTN).forEach(el => el.remove());
         cleanup();
