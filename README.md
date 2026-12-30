@@ -114,10 +114,10 @@
 
 用法：
 
-1. 先装好 Node.js（>= 22，https://nodejs.org 下载 LTS 版）。
-2. 到 Releases 下载最新的 `vencord-zhcn-prebuilt.zip`，解压。
-3. 完全退出 Discord，双击解压出来的 `install.bat` 注入。
-4. 打开 Discord，「设置 → 插件」搜索 `VencordZhCN` 打开汉化；
+1. 到 Releases 下载最新的 `vencord-zhcn-prebuilt.zip`，解压（不需要装 Node 或任何东西，
+   官方注入工具已打包在 zip 里）。
+2. 完全退出 Discord，双击解压出来的 `install.bat` 注入。
+3. 打开 Discord，「设置 → 插件」搜索 `VencordZhCN` 打开汉化；
    需要插件管理器再打开 `GitHubPluginManager`。
 
 注意：预构建包不是 git 仓库，Discord 里 Vencord 的自动更新对它无效；
