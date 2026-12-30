@@ -1,5 +1,5 @@
 import definePlugin from "@utils/types";
-import { showToast, Toasts } from "@api/Toasts";
+import { showToast } from "@webpack/common";
 
 export default definePlugin({
     name: "PartyAchievements",
@@ -20,9 +20,9 @@ export default definePlugin({
                 }
             }
             localStorage.setItem(key, JSON.stringify(data));
-            if (added > 0) showToast(`派对模式成就已解锁 ${added} 个，重启 Discord 后查看`, Toasts.Type.SUCCESS);
+            if (added > 0) showToast({ text: `派对模式成就已解锁 ${added} 个，重启 Discord 后查看`, variant: "success" });
         } catch (e) {
-            showToast(`派对模式成就解锁失败：${e instanceof Error ? e.message : String(e)}`, Toasts.Type.FAILURE);
+            showToast({ text: `派对模式成就解锁失败：${e instanceof Error ? e.message : String(e)}`, variant: "critical" });
         }
     }
 });
