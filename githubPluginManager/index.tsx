@@ -115,7 +115,7 @@ function applyBadges() {
         const badge = document.createElement("span");
         badge.className = BADGE_CLASS;
         badge.textContent = "GitHub · 外部来源";
-        badge.title = "此插件来自 GitHub 外部仓库，不是 Vencord 官方插件。请自行鉴别安全，只启用你信得过的代码。";
+        badge.title = "此插件来自 GitHub 外部仓库，不是 Equicord/Vencord 官方插件。请自行鉴别安全，只启用你信得过的代码。";
         Object.assign(badge.style, {
             padding: "0 6px",
             borderRadius: "8px",
@@ -162,7 +162,7 @@ function ManagerCard() {
             }
         } catch (e) {
             setIsError(true);
-            setStatus(`读取已安装列表失败：${e instanceof Error ? e.message : String(e)}（此插件需要桌面版源码构建的 Vencord）`);
+            setStatus(`读取已安装列表失败：${e instanceof Error ? e.message : String(e)}（此插件需要桌面版源码构建的 Equicord/Vencord）`);
         }
     }
 
@@ -170,16 +170,28 @@ function ManagerCard() {
         void reload();
     }, []);
 
-    async function doInstall(targetUrl: string, subPath?: string) {
+    async function doInstall(targetUrl: string, subPath?: string, replaceConfirmed = false) {
         setBusy(true);
         setCandidates([]);
         setIsError(false);
         setStatus("正在下载仓库并构建，可能需要一两分钟，请不要关闭 Discord…");
         try {
-            const result = await Native.install(targetUrl, subPath);
+            const result = await Native.install(targetUrl, subPath, replaceConfirmed);
             if (result.ok) {
                 setStatus(result.message);
                 setUrl("");
+            } else if (result.needsReplaceConfirm) {
+                const r = result.needsReplaceConfirm;
+                setBusy(false);
+                const confirmed = confirm(
+                    `同名插件「${r.pluginName}」已经存在（src/userplugins/${r.dirName}）${r.existingRepoUrl ? `，之前来自 ${r.existingRepoUrl}` : "，不是本管理器安装的"}。\n\n确定要用下面这个仓库的版本替换它吗？\n\n${r.repoUrl}\n\n外部插件的代码会在你的 Discord 和电脑上运行，请确认这是你信得过的仓库。替换后自动重新构建，重启 Discord 后生效，原来的开关状态保留。`
+                );
+                if (confirmed) {
+                    await doInstall(targetUrl, subPath, true);
+                    return;
+                }
+                setIsError(true);
+                setStatus(`已取消，没有替换「${r.pluginName}」。`);
             } else {
                 setIsError(true);
                 setStatus(result.error);

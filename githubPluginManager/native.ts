@@ -19,7 +19,7 @@
 import { execFile } from "child_process";
 import type { IpcMainInvokeEvent } from "electron";
 import { cp, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "fs/promises";
-import { basename, join } from "path";
+import { basename, dirname, join, resolve } from "path";
 
 export interface RegistryEntry {
     name: string;
@@ -35,9 +35,16 @@ export interface PluginCandidate {
     pluginName: string;
 }
 
+export interface ReplaceConfirm {
+    pluginName: string;
+    dirName: string;
+    repoUrl: string;
+    existingRepoUrl?: string;
+}
+
 export type InstallResult =
     | { ok: true; entry: RegistryEntry; message: string; }
-    | { ok: false; error: string; candidates?: PluginCandidate[]; };
+    | { ok: false; error: string; candidates?: PluginCandidate[]; needsReplaceConfirm?: ReplaceConfirm; };
 
 export type ListResult =
     | { ok: true; entries: RegistryEntry[]; }
@@ -54,11 +61,6 @@ const DIR_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 let busy = false;
 
-function vencordRoot(): string {
-    // This code is bundled into dist/patcher.js, so __dirname is dist/.
-    return join(__dirname, "..");
-}
-
 async function exists(path: string): Promise<boolean> {
     try {
         await stat(path);
@@ -68,10 +70,45 @@ async function exists(path: string): Promise<boolean> {
     }
 }
 
+async function isSourceRoot(dir: string): Promise<boolean> {
+    return await exists(join(dir, "src", "userplugins"))
+        && await exists(join(dir, "scripts", "build", "build.mjs"));
+}
+
+// This code is bundled into the patcher: Vencord puts it in dist/, Equicord
+// in dist/desktop/. Walk up from every plausible starting point until a
+// directory containing src/userplugins and the build script is found, so
+// both layouts (and the prebuilt zip layout, which has neither) behave.
+async function findSourceRoot(): Promise<string | null> {
+    const starts = [
+        __dirname,
+        process.env.EQUICORD_DIRECTORY,
+        process.env.EQUICORD_USER_DATA_DIR,
+        process.env.VENCORD_DIRECTORY,
+        process.env.VENCORD_USER_DATA_DIR,
+        process.cwd()
+    ].filter((v): v is string => !!v);
+
+    const seen = new Set<string>();
+    for (const start of starts) {
+        let dir = resolve(start);
+        for (let depth = 0; depth < 8; depth++) {
+            if (!seen.has(dir)) {
+                seen.add(dir);
+                if (await isSourceRoot(dir)) return dir;
+            }
+            const parent = dirname(dir);
+            if (parent === dir) break;
+            dir = parent;
+        }
+    }
+    return null;
+}
+
 async function requireRoot(): Promise<string> {
-    const root = vencordRoot();
-    if (!await exists(join(root, "src", "userplugins")) || !await exists(join(root, "scripts", "build", "build.mjs")))
-        throw new Error(`没有找到 Vencord 源码目录（在 ${root} 下没找到 src/userplugins）。此插件只能在源码构建版 Vencord 里工作。`);
+    const root = await findSourceRoot();
+    if (!root)
+        throw new Error(`没有找到 Equicord/Vencord 源码目录（从 ${__dirname} 向上没找到含 src/userplugins 的目录）。此插件只能在源码构建版 Equicord/Vencord 里工作，预构建包里无法获取插件。`);
     return root;
 }
 
@@ -197,14 +234,14 @@ async function copyPlugin(src: string, dest: string) {
     });
 }
 
-async function installInternal(url: string, subPath?: string): Promise<InstallResult> {
+async function installInternal(url: string, subPath: string | undefined, replaceConfirmed: boolean): Promise<InstallResult> {
     const root = await requireRoot();
     const { owner, repo, normalized } = parseRepoUrl(url);
     const repoDir = await cloneOrPull(root, owner, repo, normalized);
     const candidates = await findCandidates(repoDir, repo);
 
     if (candidates.length === 0)
-        return { ok: false, error: "这个仓库里没找到 Vencord 插件（根目录和一层子目录里都没有含 definePlugin 的 index.ts / index.tsx）。" };
+        return { ok: false, error: "这个仓库里没找到 Equicord/Vencord 插件（根目录和一层子目录里都没有含 definePlugin 的 index.ts / index.tsx）。" };
 
     let candidate: PluginCandidate | undefined;
     if (subPath !== undefined) {
@@ -223,10 +260,22 @@ async function installInternal(url: string, subPath?: string): Promise<InstallRe
     const dest = join(root, "src", "userplugins", candidate.dirName);
     const destExists = await exists(dest);
 
-    if (destExists && !existingEntry)
-        return { ok: false, error: `src/userplugins/${candidate.dirName} 已存在，且不是本管理器安装的，为避免覆盖你的文件已停止。如确认不要它，请手动删除或改名后重试。` };
-    if (existingEntry && existingEntry.repoUrl !== normalized)
-        return { ok: false, error: `「${existingEntry.name}」已由本管理器从 ${existingEntry.repoUrl} 安装，目录名相同。请先卸载它，再装这个仓库的版本。` };
+    // Same-name plugin already present (whether installed by this manager
+    // from another repo, or placed there manually like the bundled
+    // VencordZhCN): only replace after the UI shows an explicit confirm
+    // naming the plugin and the source repo.
+    const isSameSourceUpdate = !!existingEntry && existingEntry.repoUrl === normalized;
+    if (destExists && !isSameSourceUpdate && !replaceConfirmed)
+        return {
+            ok: false,
+            error: `src/userplugins/${candidate.dirName} 已存在同名插件「${candidate.pluginName}」，需要你确认是否替换。`,
+            needsReplaceConfirm: {
+                pluginName: candidate.pluginName,
+                dirName: candidate.dirName,
+                repoUrl: normalized,
+                existingRepoUrl: existingEntry?.repoUrl
+            }
+        };
 
     const src = candidate.subPath === "." ? repoDir : join(repoDir, candidate.subPath);
     const backup = destExists ? join(cacheDir(root), `.backup-${candidate.dirName}-${Date.now()}`) : null;
@@ -262,8 +311,8 @@ async function installInternal(url: string, subPath?: string): Promise<InstallRe
     return {
         ok: true,
         entry,
-        message: existingEntry
-            ? `「${entry.name}」已更新并构建成功。重启 Discord 后生效。`
+        message: existingEntry || destExists
+            ? `「${entry.name}」已替换为 ${normalized} 的版本并构建成功。重启 Discord 后生效。`
             : `「${entry.name}」已下载、构建成功，默认不启用。重启 Discord 后，在插件列表搜索「${entry.name}」手动打开开关。`
     };
 }
@@ -278,10 +327,10 @@ async function withLock<T>(fn: () => Promise<T>, busyResult: T): Promise<T> {
     }
 }
 
-export async function install(_event: IpcMainInvokeEvent, url: string, subPath?: string): Promise<InstallResult> {
+export async function install(_event: IpcMainInvokeEvent, url: string, subPath?: string, replaceConfirmed?: boolean): Promise<InstallResult> {
     return withLock(async () => {
         try {
-            return await installInternal(String(url ?? ""), subPath === undefined ? undefined : String(subPath));
+            return await installInternal(String(url ?? ""), subPath === undefined ? undefined : String(subPath), replaceConfirmed === true);
         } catch (e) {
             return { ok: false, error: e instanceof Error ? e.message : String(e) };
         }
@@ -304,7 +353,7 @@ export async function update(_event: IpcMainInvokeEvent, name: string): Promise<
             const registry = await readRegistry(root);
             const entry = registry.find(e => e.name === name || e.dirName === name);
             if (!entry) return { ok: false, error: `注册表里没有「${name}」，无法更新。` };
-            const result = await installInternal(entry.repoUrl, entry.subPath);
+            const result = await installInternal(entry.repoUrl, entry.subPath, true);
             return result.ok
                 ? { ok: true, message: result.message, entry: result.entry }
                 : { ok: false, error: result.error };
