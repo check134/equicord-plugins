@@ -3704,6 +3704,11 @@ export const uiTranslations: Record<string, string> = {
     "Receive a notification when Vencord finishes downloading an update in the background, so you know when to restart Discord.": "当 Vencord 在后台完成下载更新时收到通知，这样你就知道何时重启 Discord。",
     "This is the GitHub repository where Vencord fetches updates from.": "这是 Vencord 获取更新的 GitHub 仓库。",
     "You're running the latest version of Vencord.": "你正在运行最新版 Vencord。",
+    "Please consider supporting the development of Equicord by donating!": "如果愿意，可以捐赠支持 Equicord 的开发！",
+    "Since you've contributed to Equicord, you now have a cool new badge!": "因为你为 Equicord 做过贡献，你现在有一个专属徽章！",
+    "Repository is up to date with your local copy": "仓库与你的本地副本一致，已是最新",
+    "Repository is up to date with your local copy.": "仓库与你的本地副本一致，已是最新。",
+    "There is 1 update available. Click the button above to download and install.": "有 1 个可用更新。点击上方按钮下载并安装。",
 };
 
 /**

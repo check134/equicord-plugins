@@ -38,6 +38,9 @@ const settings = definePluginSettings({
 // never live inside these containers, so they cannot be mistranslated.
 const SCOPE_SELECTOR = [
     ".vc-settings-tab",
+    ".vc-settings-tab-bar",
+    "[class*=\"vc-updater\"]",
+    "[class*=\"vc-changelog\"]",
     "[class*=\"vc-plugin-modal\"]",
     "[class*=\"vc-settings-modal\"]",
     "[class*=\"vc-author-modal\"]",
@@ -87,18 +90,44 @@ const PANEL_TITLES = [
 let observer: MutationObserver | null = null;
 let scheduled = false;
 
-function lookup(text: string): string | undefined {
-    return uiTranslations[text]
+// Templates for dynamically assembled sentences that exact-match
+// dictionaries cannot cover (update counts, version numbers, repo names).
+const PATTERNS: [RegExp, string][] = [
+    [/^There is 1 update available\. Click the button above to download and install\.$/, "有 1 个可用更新。点击上方按钮下载并安装。"],
+    [/^There are (\d+) updates available\. Click the button above to download and install\.$/, "有 $1 个可用更新。点击上方按钮下载并安装。"],
+    [/^There (?:is|are) (\d+) updates? available\.?$/, "有 $1 个可用更新。"],
+    [/^You're running the latest version of (.+)\.$/, "你正在运行最新版 $1。"],
+    [/^(.+) is up to date with your local copy\.?$/, "$1 与你的本地副本一致，已是最新。"],
+    [/^Repository is up to date.*$/, "仓库与你的本地副本一致，已是最新。"],
+    [/^Version (.+)$/, "版本 $1"],
+    [/^Update to (.+)$/, "更新到 $1"],
+    [/^Last checked: (.+)$/, "上次检查：$1"],
+    [/^(\d+) plugins? enabled$/, "已启用 $1 个插件"]
+];
+
+/** Collapse whitespace and unify quotes so JSX line breaks still match. */
+function normalize(text: string): string {
+    return text.replace(/\s+/g, " ").replace(/[‘’]/g, "'").replace(/[“”]/g, "\"").trim();
+}
+
+function lookup(raw: string): string | undefined {
+    const text = normalize(raw);
+    if (!text) return undefined;
+    const exact = uiTranslations[text]
         ?? (settings.store.translatePluginDescriptions ? pluginDescriptionTranslations[text] : undefined);
+    if (exact) return exact;
+    for (const [pattern, replacement] of PATTERNS) {
+        if (pattern.test(text)) return text.replace(pattern, replacement);
+    }
+    return undefined;
 }
 
 function translateTextNode(node: Text) {
     const raw = node.nodeValue;
     if (!raw) return;
-    const trimmed = raw.trim().replace(/\s+/g, " ");
-    if (!trimmed) return;
-    const translated = lookup(trimmed);
-    if (!translated || translated === trimmed) return;
+    if (!raw.trim()) return;
+    const translated = lookup(raw);
+    if (!translated || translated === normalize(raw)) return;
     // Preserve surrounding whitespace so inline layout does not shift.
     const leading = raw.match(/^\s*/)?.[0] ?? "";
     const trailing = raw.match(/\s*$/)?.[0] ?? "";
@@ -117,7 +146,7 @@ function translateAttributes(root: ParentNode) {
             if (skipped && !isPlaceholder) continue;
             const value = el.getAttribute(attr);
             if (!value) continue;
-            const translated = lookup(value.trim());
+            const translated = lookup(value);
             if (translated && translated !== value) el.setAttribute(attr, translated);
         }
     }
