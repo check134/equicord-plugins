@@ -497,21 +497,30 @@ function ManagerCard() {
 
             {candidates.length > 0 && (
                 <div style={{ marginTop: 12 }}>
-                    {candidates.map(c => (
+                    {candidates.map(c => {
+                        const installed = entries.find(e => e.dirName === c.dirName || e.name === c.pluginName);
+                        const localVersion = installed ? updateInfo.get(installed.name)?.localVersion ?? installed.version : null;
+                        const isLatest = !!installed && !!c.version && localVersion === c.version;
+                        return (
                         <div key={c.subPath} style={styles.entry}>
                             <div style={styles.entryInfo}>
-                                <div>{c.pluginName}{c.version ? <span style={styles.muted}> v{c.version}</span> : null}</div>
+                                <div>{c.pluginName}{c.version ? <span style={styles.muted}> v{c.version}</span> : null}
+                                    <span style={{ marginLeft: 8, fontSize: 12, fontWeight: 700, color: installed ? (isLatest ? "var(--text-positive, #23a55a)" : "var(--text-warning, #f0b232)") : "var(--text-muted, #949ba4)" }}>
+                                        {installed ? (isLatest ? `已安装 v${localVersion} · 已是最新` : `已安装 v${localVersion ?? "?"} · 可更新`) : "未安装"}
+                                    </span>
+                                </div>
                                 <div style={styles.muted}>目录：{c.subPath === "." ? "仓库根目录" : c.subPath}</div>
                             </div>
                             <button
-                                style={styles.smallButton}
-                                disabled={busy}
+                                style={{ ...styles.smallButton, opacity: isLatest ? 0.55 : 1 }}
+                                disabled={busy || isLatest}
                                 onClick={() => void doInstall(url.trim(), c.subPath)}
                             >
-                                装这个
+                                {installed ? (isLatest ? "已安装" : "更新") : "装这个"}
                             </button>
                         </div>
-                    ))}
+                        );
+                    })}
                 </div>
             )}
 
