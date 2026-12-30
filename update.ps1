@@ -1,8 +1,8 @@
 ﻿# 一键更新 Vencord + 汉化/管理器插件
 # 用法：把 update.bat 和 update.ps1 放在一起双击 update.bat。
 # 支持两种布局，自动探测：
-#   1) 脚本所在文件夹下有 Vencord 和 vencord-zhcn 两个克隆（推荐，如 D:\VencordZhCN）
-#   2) 脚本就在 vencord-zhcn 仓库里，Vencord 在上一级文件夹
+#   1) 脚本所在文件夹下有 Vencord 和 equicord-plugins 两个克隆（推荐，如 D:\VencordZhCN）
+#   2) 脚本就在 equicord-plugins 仓库里，Vencord 在上一级文件夹
 
 $ErrorActionPreference = "Stop"
 $ScriptDir = $PSScriptRoot
@@ -16,13 +16,15 @@ foreach ($d in @("$env:APPDATA\npm", "$env:LOCALAPPDATA\Microsoft\WindowsApps"))
 }
 
 function Find-Layout {
-    # 布局 1：脚本旁有 Vencord\ 和 vencord-zhcn\
+    # 布局 1：脚本旁有 Vencord\ 和 equicord-plugins\（旧名 vencord-zhcn 也认）
     $v1 = Join-Path $ScriptDir "Vencord"
-    $z1 = Join-Path $ScriptDir "vencord-zhcn"
-    if ((Test-Path (Join-Path $v1 "src\userplugins")) -and (Test-Path (Join-Path $z1 "vencordZhCN"))) {
-        return @{ Vencord = $v1; Zh = $z1 }
+    foreach ($name in @("equicord-plugins", "vencord-zhcn")) {
+        $z1 = Join-Path $ScriptDir $name
+        if ((Test-Path (Join-Path $v1 "src\userplugins")) -and (Test-Path (Join-Path $z1 "vencordZhCN"))) {
+            return @{ Vencord = $v1; Zh = $z1 }
+        }
     }
-    # 布局 2：脚本在 vencord-zhcn 仓库里，Vencord 在上一级
+    # 布局 2：脚本在 equicord-plugins 仓库里，Vencord 在上一级
     $parent = Split-Path -Parent $ScriptDir
     $v2 = Join-Path $parent "Vencord"
     if ((Test-Path (Join-Path $ScriptDir "vencordZhCN")) -and (Test-Path (Join-Path $v2 "src\userplugins"))) {
@@ -44,9 +46,9 @@ function Invoke-Step {
 try {
     $layout = Find-Layout
     if (-not $layout) {
-        Write-Host "没找到 Vencord 和 vencord-zhcn 两个文件夹。" -ForegroundColor Red
+        Write-Host "没找到 Vencord 和 equicord-plugins 两个文件夹。" -ForegroundColor Red
         Write-Host "请把 update.bat 和 update.ps1 放在这两个文件夹的上一级（例如 D:\VencordZhCN），"
-        Write-Host "或者放在 vencord-zhcn 文件夹里、且 Vencord 就在它的上一级。"
+        Write-Host "或者放在 equicord-plugins 文件夹里、且 Vencord 就在它的上一级。"
         Write-Host "当前脚本位置：$ScriptDir"
         exit 1
     }
