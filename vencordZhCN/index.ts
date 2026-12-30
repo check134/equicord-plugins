@@ -90,8 +90,13 @@ function translateTextNode(node: Text) {
 function translateAttributes(root: ParentNode) {
     const elements = root.querySelectorAll<HTMLElement>("[placeholder], [title], [aria-label]");
     for (const el of elements) {
-        if (el.closest(SKIP_SELECTOR)) continue;
+        const skipped = el.closest(SKIP_SELECTOR);
         for (const attr of ["placeholder", "title", "aria-label"] as const) {
+            // Inputs are in SKIP_SELECTOR so their typed content is never
+            // touched, but a placeholder is UI text and should translate.
+            const isPlaceholder = attr === "placeholder" && el.matches("input, textarea")
+                && !el.closest("code, pre, [contenteditable=\"true\"], [class*=\"monaco\"]");
+            if (skipped && !isPlaceholder) continue;
             const value = el.getAttribute(attr);
             if (!value) continue;
             const translated = lookup(value.trim());
