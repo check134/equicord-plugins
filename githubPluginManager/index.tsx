@@ -1,0 +1,402 @@
+/*
+ * Vencord, a modification for Discord's desktop app
+ * Copyright (c) 2026 Checkra
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+import { definePluginSettings } from "@api/Settings";
+import definePlugin, { OptionType, PluginNative } from "@utils/types";
+import { createRoot, React, useEffect, useState } from "@webpack/common";
+
+import type { PluginCandidate, RegistryEntry } from "./native";
+
+const Native = VencordNative.pluginHelpers.GitHubPluginManager as PluginNative<typeof import("./native")>;
+
+const settings = definePluginSettings({
+    showExternalBadge: {
+        type: OptionType.BOOLEAN,
+        description: "在插件列表里给外部来源插件显示「GitHub · 外部来源」徽标",
+        default: true
+    }
+});
+
+const CONTAINER_ID = "vc-github-plugin-manager";
+const BADGE_CLASS = "vc-github-external-badge";
+
+// Names of plugins installed through this manager, for badge matching.
+let externalNames = new Set<string>();
+let observer: MutationObserver | null = null;
+let scheduled = false;
+let root: ReturnType<typeof createRoot> | null = null;
+let container: HTMLDivElement | null = null;
+
+const styles: Record<string, React.CSSProperties> = {
+    card: {
+        background: "var(--card-background-default, #2b2d31)",
+        border: "1px solid var(--border-subtle, rgba(255,255,255,0.08))",
+        borderRadius: 8,
+        padding: 16,
+        marginTop: 16,
+        color: "var(--text-normal, #dbdee1)",
+        fontSize: 14,
+        lineHeight: 1.5
+    },
+    title: { fontSize: 16, fontWeight: 700, marginBottom: 4, color: "var(--header-primary, #f2f3f5)" },
+    warning: { color: "var(--text-warning, #f0b232)", marginBottom: 12 },
+    row: { display: "flex", gap: 8, alignItems: "center" },
+    input: {
+        flex: 1,
+        minWidth: 0,
+        height: 40,
+        padding: "0 12px",
+        borderRadius: 8,
+        border: "1px solid var(--border-subtle, rgba(255,255,255,0.08))",
+        background: "var(--input-background, #1e1f22)",
+        color: "var(--text-normal, #dbdee1)",
+        outline: "none"
+    },
+    button: {
+        height: 40,
+        padding: "0 16px",
+        borderRadius: 8,
+        border: "none",
+        background: "var(--brand-500, #5865f2)",
+        color: "#fff",
+        fontWeight: 600,
+        cursor: "pointer",
+        flexShrink: 0
+    },
+    smallButton: {
+        height: 28,
+        padding: "0 10px",
+        borderRadius: 6,
+        border: "none",
+        background: "var(--button-secondary-background, #4e5058)",
+        color: "#fff",
+        cursor: "pointer",
+        flexShrink: 0
+    },
+    status: { marginTop: 12, whiteSpace: "pre-wrap", wordBreak: "break-word" },
+    entry: {
+        display: "flex",
+        gap: 8,
+        alignItems: "center",
+        padding: "8px 0",
+        borderTop: "1px solid var(--border-subtle, rgba(255,255,255,0.08))"
+    },
+    entryInfo: { flex: 1, minWidth: 0 },
+    link: { color: "var(--text-link, #00a8fc)", wordBreak: "break-all" },
+    muted: { color: "var(--text-muted, #949ba4)", fontSize: 12 }
+};
+
+function applyBadges() {
+    if (!settings.store.showExternalBadge) {
+        document.querySelectorAll(`.${BADGE_CLASS}`).forEach(el => el.remove());
+        return;
+    }
+    if (externalNames.size === 0) return;
+    for (const title of document.querySelectorAll<HTMLElement>(".vc-addon-card .vc-addon-title")) {
+        const name = title.textContent?.trim();
+        if (!name || !externalNames.has(name)) continue;
+        const nameRow = title.closest(".vc-addon-name");
+        if (!nameRow || nameRow.querySelector(`.${BADGE_CLASS}`)) continue;
+        const badge = document.createElement("span");
+        badge.className = BADGE_CLASS;
+        badge.textContent = "GitHub · 外部来源";
+        badge.title = "此插件来自 GitHub 外部仓库，不是 Vencord 官方插件。请自行鉴别安全，只启用你信得过的代码。";
+        Object.assign(badge.style, {
+            padding: "0 6px",
+            borderRadius: "8px",
+            height: "16px",
+            fontSize: "12px",
+            lineHeight: "16px",
+            fontWeight: "500",
+            color: "#fff",
+            background: "#6e5494",
+            flexShrink: "0",
+            whiteSpace: "nowrap"
+        });
+        nameRow.appendChild(badge);
+    }
+}
+
+async function refreshExternalNames() {
+    try {
+        const result = await Native.list();
+        externalNames = new Set(result.entries.map(e => e.name));
+    } catch {
+        externalNames = new Set();
+    }
+    applyBadges();
+}
+
+function ManagerCard() {
+    const [url, setUrl] = useState("");
+    const [entries, setEntries] = useState<RegistryEntry[]>([]);
+    const [candidates, setCandidates] = useState<PluginCandidate[]>([]);
+    const [status, setStatus] = useState("");
+    const [isError, setIsError] = useState(false);
+    const [busy, setBusy] = useState(false);
+
+    async function reload() {
+        try {
+            const result = await Native.list();
+            setEntries(result.entries);
+            externalNames = new Set(result.entries.map(e => e.name));
+            applyBadges();
+            if (!result.ok) {
+                setIsError(true);
+                setStatus(result.error);
+            }
+        } catch (e) {
+            setIsError(true);
+            setStatus(`读取已安装列表失败：${e instanceof Error ? e.message : String(e)}（此插件需要桌面版源码构建的 Vencord）`);
+        }
+    }
+
+    useEffect(() => {
+        void reload();
+    }, []);
+
+    async function doInstall(targetUrl: string, subPath?: string) {
+        setBusy(true);
+        setCandidates([]);
+        setIsError(false);
+        setStatus("正在下载仓库并构建，可能需要一两分钟，请不要关闭 Discord…");
+        try {
+            const result = await Native.install(targetUrl, subPath);
+            if (result.ok) {
+                setStatus(result.message);
+                setUrl("");
+            } else {
+                setIsError(true);
+                setStatus(result.error);
+                if (result.candidates?.length) setCandidates(result.candidates);
+            }
+        } catch (e) {
+            setIsError(true);
+            setStatus(`安装失败：${e instanceof Error ? e.message : String(e)}`);
+        } finally {
+            setBusy(false);
+            void reload();
+        }
+    }
+
+    function onInstallClick() {
+        const target = url.trim();
+        if (!target) {
+            setIsError(true);
+            setStatus("先把 GitHub 仓库链接粘贴进来，例如 https://github.com/作者/仓库");
+            return;
+        }
+        const confirmed = confirm(
+            `确定要从这个仓库下载并安装插件吗？\n\n${target}\n\n外部插件的代码会在你的 Discord 和电脑上运行，和你本人操作没有区别。请确认这是你信得过的仓库。装好后默认不启用，重启后需手动开启。`
+        );
+        if (confirmed) void doInstall(target);
+    }
+
+    async function doUpdate(entry: RegistryEntry) {
+        if (!confirm(`确定要更新「${entry.name}」吗？\n\n来源：${entry.repoUrl}\n\n会拉取仓库最新代码并重新构建，重启 Discord 后生效。`)) return;
+        setBusy(true);
+        setIsError(false);
+        setStatus(`正在更新「${entry.name}」…`);
+        try {
+            const result = await Native.update(entry.name);
+            setIsError(!result.ok);
+            setStatus(result.ok ? result.message : result.error);
+        } catch (e) {
+            setIsError(true);
+            setStatus(`更新失败：${e instanceof Error ? e.message : String(e)}`);
+        } finally {
+            setBusy(false);
+            void reload();
+        }
+    }
+
+    async function doUninstall(entry: RegistryEntry) {
+        if (!confirm(`确定要卸载「${entry.name}」吗？\n\n会删除 src/userplugins/${entry.dirName} 并重新构建，重启 Discord 后从插件列表消失。`)) return;
+        setBusy(true);
+        setIsError(false);
+        setStatus(`正在卸载「${entry.name}」…`);
+        try {
+            const result = await Native.uninstall(entry.name);
+            setIsError(!result.ok);
+            setStatus(result.ok ? result.message : result.error);
+        } catch (e) {
+            setIsError(true);
+            setStatus(`卸载失败：${e instanceof Error ? e.message : String(e)}`);
+        } finally {
+            setBusy(false);
+            void reload();
+        }
+    }
+
+    return (
+        <div style={styles.card}>
+            <div style={styles.title}>从 GitHub 获取插件</div>
+            <div style={styles.warning}>
+                ⚠ 外部插件的代码会在你的 Discord 和电脑上运行，只装信得过的仓库，自行鉴别安全。装好后默认不启用，重启后在下方插件列表搜索名称手动开启。
+            </div>
+            <div style={styles.row}>
+                <input
+                    style={styles.input}
+                    placeholder="粘贴 GitHub 仓库链接，如 https://github.com/作者/仓库"
+                    value={url}
+                    disabled={busy}
+                    onChange={e => setUrl(e.currentTarget.value)}
+                    onKeyDown={e => {
+                        if (e.key === "Enter" && !busy) onInstallClick();
+                    }}
+                />
+                <button style={{ ...styles.button, opacity: busy ? 0.6 : 1 }} disabled={busy} onClick={onInstallClick}>
+                    {busy ? "处理中…" : "获取插件"}
+                </button>
+            </div>
+
+            {candidates.length > 0 && (
+                <div style={{ marginTop: 12 }}>
+                    {candidates.map(c => (
+                        <div key={c.subPath} style={styles.entry}>
+                            <div style={styles.entryInfo}>
+                                <div>{c.pluginName}</div>
+                                <div style={styles.muted}>目录：{c.subPath === "." ? "仓库根目录" : c.subPath}</div>
+                            </div>
+                            <button
+                                style={styles.smallButton}
+                                disabled={busy}
+                                onClick={() => void doInstall(url.trim(), c.subPath)}
+                            >
+                                装这个
+                            </button>
+                        </div>
+                    ))}
+                </div>
+            )}
+
+            {status && (
+                <div style={{ ...styles.status, color: isError ? "var(--text-danger, #f23f43)" : "var(--text-positive, #23a55a)" }}>
+                    {status}
+                </div>
+            )}
+
+            {entries.length > 0 && (
+                <div style={{ marginTop: 16 }}>
+                    <div style={{ fontWeight: 700, marginBottom: 4 }}>已安装的外部插件（{entries.length}）</div>
+                    {entries.map(entry => (
+                        <div key={entry.dirName} style={styles.entry}>
+                            <div style={styles.entryInfo}>
+                                <div>{entry.name} <span style={{ ...styles.muted, background: "#6e5494", color: "#fff", borderRadius: 8, padding: "0 6px" }}>GitHub · 外部来源</span></div>
+                                <div>
+                                    <a style={styles.link} href={entry.repoUrl} target="_blank" rel="noreferrer">{entry.repoUrl}</a>
+                                </div>
+                                <div style={styles.muted}>
+                                    目录 src/userplugins/{entry.dirName} · 安装于 {new Date(entry.installedAt).toLocaleString()}
+                                </div>
+                            </div>
+                            <button style={styles.smallButton} disabled={busy} onClick={() => void doUpdate(entry)}>更新</button>
+                            <button style={styles.smallButton} disabled={busy} onClick={() => void doUninstall(entry)}>卸载</button>
+                        </div>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+}
+
+function findPluginsTab(): HTMLElement | null {
+    // The plugins tab is the settings tab containing the plugin grid /
+    // info card; other Vencord tabs do not have these.
+    const anchor = document.querySelector<HTMLElement>(".vc-plugins-info-card, .vc-plugins-grid");
+    return anchor?.closest<HTMLElement>(".vc-settings-tab") ?? null;
+}
+
+function ensureInjected() {
+    if (container && !document.contains(container)) {
+        root?.unmount();
+        root = null;
+        container = null;
+    }
+    if (document.getElementById(CONTAINER_ID)) {
+        applyBadges();
+        return;
+    }
+    const tab = findPluginsTab();
+    if (!tab) return;
+
+    container = document.createElement("div");
+    container.id = CONTAINER_ID;
+    const infoCard = tab.querySelector(".vc-plugins-info-card");
+    if (infoCard?.parentElement) infoCard.after(container);
+    else tab.prepend(container);
+
+    root = createRoot(container);
+    root.render(<ManagerCard />);
+    applyBadges();
+}
+
+function isRelevant(records: MutationRecord[]): boolean {
+    for (const record of records) {
+        const target = record.target instanceof Element ? record.target : record.target.parentElement;
+        if (target?.closest(".vc-settings-tab")) return true;
+        for (const added of record.addedNodes) {
+            if (!(added instanceof Element)) continue;
+            if (added.matches(".vc-settings-tab, .vc-plugins-info-card, .vc-plugins-grid")
+                || added.querySelector(".vc-settings-tab, .vc-plugins-info-card, .vc-plugins-grid"))
+                return true;
+        }
+        for (const removed of record.removedNodes) {
+            if (removed instanceof Element && (removed.id === CONTAINER_ID || removed.querySelector?.(`#${CONTAINER_ID}`)))
+                return true;
+        }
+    }
+    return false;
+}
+
+function schedule(records: MutationRecord[]) {
+    if (scheduled || !isRelevant(records)) return;
+    scheduled = true;
+    requestAnimationFrame(() => {
+        scheduled = false;
+        if (observer) ensureInjected();
+    });
+}
+
+export default definePlugin({
+    name: "GitHubPluginManager",
+    description: "在插件页粘贴 GitHub 仓库链接即可下载外部插件到本地（默认不启用，带外部来源徽标，请自行鉴别安全）",
+    searchTerms: ["GitHub", "插件市场", "外部插件", "plugin manager", "install plugin"],
+    tags: ["Utility"],
+    authors: [{ name: "Checkra", id: 0n }],
+    settings,
+
+    start() {
+        void refreshExternalNames();
+        ensureInjected();
+        observer = new MutationObserver(schedule);
+        observer.observe(document.body, { childList: true, subtree: true });
+    },
+
+    stop() {
+        observer?.disconnect();
+        observer = null;
+        scheduled = false;
+        root?.unmount();
+        root = null;
+        container?.remove();
+        container = null;
+        document.querySelectorAll(`.${BADGE_CLASS}`).forEach(el => el.remove());
+        externalNames = new Set();
+    }
+});
