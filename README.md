@@ -11,7 +11,7 @@
 | GitHubPluginManager | 1.1.0 | `githubPluginManager/` | 在插件页顶部加一个卡片：粘贴 GitHub 仓库链接即可把外部插件下载到本地、自动重新构建，重启后出现在插件列表，默认不启用，带「GitHub · 外部来源」徽标。卡片里也能更新/卸载已装的外部插件 |
 | TranslateDeepLX | 1.0.0 | `translateDeepLX/` | 翻译消息，支持 DeepLX（免费，填 connect.linux.do 的 Key 即可）、Google 翻译、DeepL、Kagi。基于官方 Translate 插件修改，和官方版不要同时开启 |
 | TriviaAIPlus | 1.0.0 | `triviaAIPlus/` | 用 AI 回答问题：右键消息选「用 AI 回答」。基于内置 TriviaAI 修改，请求走主进程绕开 CORS，中转站（如 mengxiapi）也能用，界面全中文。和内置 TriviaAI 不要同时开启 |
-| LocalDecor | 1.0.1 | `localDecor/` | 本地头像装饰：选本地 APNG/PNG/WebP 图片叠在自己头像上，只自己可见，不提交审核 |
+| LocalDecor | 1.1.0 | `localDecor/` | 本地头像装饰/横幅/资料边框/铭牌：选本地图片只叠在自己头像、资料卡和名字旁，只自己可见，不提交审核 |
 | PluginBackup | 1.0.0 | `pluginBackup/` | 插件备份快照：备份当前启用了哪些插件和每个插件的配置，创建快照，可恢复（重启生效）、删除、导出/导入 JSON。导出的文件含插件配置，可能有 API Key 等敏感信息，不要外发 |
 
 ## 怎么装
