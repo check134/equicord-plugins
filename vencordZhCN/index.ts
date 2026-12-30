@@ -60,6 +60,8 @@ const DIALOG_MARKERS = [
 
 const SIDEBAR_LABELS = [
     "Vencord Settings",
+    "Equicord Settings",
+    "Changelog",
     "Plugins",
     "Themes",
     "Updater",
