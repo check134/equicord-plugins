@@ -115,6 +115,11 @@ export const uiTranslations: Record<string, string> = {
 
     // Plugins tab
     "Plugin Management": "插件管理",
+    "Disable All Plugins": "禁用全部插件",
+    "Enabled Plugins": "已启用插件",
+    "Total Plugins": "插件总数",
+    "Enabled Userplugins": "已启用自定义插件",
+    "Total Userplugins": "自定义插件总数",
     "Plugins with a cog wheel have settings you can modify!": "带齿轮图标的插件有可修改的设置！",
     "Press the cog wheel or info icon to get more info on a plugin": "点击齿轮或信息图标，查看插件的更多信息",
     "Filters": "筛选",

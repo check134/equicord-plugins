@@ -133,7 +133,9 @@ function translateSidebar() {
     while ((node = walker.nextNode())) {
         const text = node as Text;
         const value = text.nodeValue?.trim();
-        if ((value === "Vencord Settings" || value === "Vencord 设置") && !text.parentElement?.closest(SCOPE_SELECTOR)) {
+        if ((value === "Vencord Settings" || value === "Vencord 设置"
+            || value === "Equicord Settings" || value === "Equicord 设置")
+            && !text.parentElement?.closest(SCOPE_SELECTOR)) {
             header = text;
             break;
         }
@@ -182,7 +184,8 @@ function isRelevant(records: MutationRecord[]): boolean {
             if (!(added instanceof Element)) continue;
             if (added.matches(SCOPE_SELECTOR) || added.querySelector(SCOPE_SELECTOR)) return true;
             const text = added.textContent ?? "";
-            if (text.includes("Vencord Settings") || DIALOG_MARKERS.some(marker => text.includes(marker))) return true;
+            if (text.includes("Vencord Settings") || text.includes("Equicord Settings")
+                || DIALOG_MARKERS.some(marker => text.includes(marker))) return true;
         }
     }
     return false;
