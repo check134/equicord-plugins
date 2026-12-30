@@ -70,7 +70,9 @@ export async function makeDeeplxTranslateRequest(_: IpcMainInvokeEvent, apiKey: 
                 text,
                 source_lang: sourceLang,
                 target_lang: targetLang
-            })
+            }),
+            // DeepLX 挂了别等 Cloudflare 524（约 100 秒），15 秒超时就 fallback
+            signal: AbortSignal.timeout(15000)
         });
 
         const data = await res.text();

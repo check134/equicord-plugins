@@ -94,15 +94,15 @@ export async function translate(kind: "received" | "sent", text: string): Promis
             settings.store[`${kind}Output`]
         );
     } catch (e) {
-        const userMessage = typeof e === "string"
-            ? e
-            : "出错了。如果一直这样，请查看控制台或到支持服务器求助。";
+        // 只给简短中文提示，绝不把接口返回的整页 HTML 抛给用户/控制台
+        const raw = typeof e === "string" ? e : "";
+        const userMessage = raw && raw.length <= 120 && !/[<>]/.test(raw)
+            ? raw
+            : "翻译失败，请稍后再试。";
 
         showToast({ text: userMessage, variant: "critical" });
 
-        throw e instanceof Error
-            ? e
-            : new Error(userMessage);
+        throw new Error(userMessage);
     }
 }
 
@@ -118,10 +118,7 @@ async function googleTranslate(text: string, sourceLang: string, targetLang: str
 
     const res = await fetch(url);
     if (!res.ok)
-        throw new Error(
-            `翻译失败："${text}"（${sourceLang} -> ${targetLang}）`
-            + `\n${res.status} ${res.statusText}`
-        );
+        throw `Google 翻译失败（${res.status}），请稍后再试`;
 
     const { sourceLanguage, translation }: GoogleData = await res.json();
 
@@ -168,14 +165,14 @@ async function deeplTranslate(text: string, sourceLang: string, targetLang: stri
         case 200:
             break;
         case -1:
-            throw "连不上 DeepL API：" + data;
+            throw "连不上 DeepL API，请检查网络";
         case 403:
             throw "DeepL API Key 无效或版本不对";
         case 456:
             showDeeplApiQuotaToast();
             return fallbackToGoogle(text, sourceLang, targetLang);
         default:
-            throw new Error(`翻译失败："${text}"（${sourceLang} -> ${targetLang}）\n${status} ${data}`);
+            throw `DeepL 翻译失败（${status}），请稍后再试`;
     }
 
     const { translations }: DeeplData = JSON.parse(data);
@@ -198,7 +195,7 @@ async function kagiTranslate(text: string, sourceLang: string, targetLang: strin
         case 401:
             throw "Kagi 会话令牌无效或已过期";
         default:
-            throw new Error(`翻译失败："${text}"（${sourceLang} -> ${targetLang}）\n${status} ${data}`);
+            throw `Kagi 翻译失败（${status}），请稍后再试`;
     }
 
     const { detected_language, translation }: KagiData = data;
@@ -216,11 +213,19 @@ function toDeeplxLanguage(language: string): string {
             return "auto";
         case "zh-hans":
         case "zh-hant":
+        case "zh-cn":
+        case "zh-tw":
+        case "zh_cn":
+        case "zh_tw":
             return "ZH";
         default:
             return language.toUpperCase();
     }
 }
+
+const showDeeplxFallbackToast = onlyOnce(
+    (reason: string) => showToast({ text: `DeepLX ${reason}，已自动切 Google 翻译`, variant: "critical" })
+);
 
 async function deeplxTranslate(text: string, sourceLang: string, targetLang: string): Promise<TranslationValue> {
     const key = settings.store.deeplxApiKey.trim();
@@ -233,35 +238,44 @@ async function deeplxTranslate(text: string, sourceLang: string, targetLang: str
         return fallbackToGoogle(text, sourceLang, targetLang);
     }
 
-    const { status, data } = await Native.makeDeeplxTranslateRequest(
-        key,
-        text,
-        toDeeplxLanguage(sourceLang),
-        toDeeplxLanguage(targetLang)
-    );
-
-    if (status === -1)
-        throw "连不上 DeepLX 接口，请检查网络：" + data;
-    if (status === 401 || status === 403)
-        throw "DeepLX Key 无效，请去 connect.linux.do 重新复制 Key（只填 Key，不要填完整地址）";
-    if (status === 429)
-        throw "DeepLX 请求太频繁，稍等一会儿再试";
-    if (status !== 200)
-        throw new Error(`DeepLX 翻译失败（${status}）：${data}`);
-
-    let parsed: DeeplxData;
+    // DeepLX 任何失败（524 超时、连不上、Key 无效、限流、返回异常）
+    // 都自动 fallback Google，只弹简短中文提示，不抛接口返回的 HTML。
+    // 不改 service 设置：DeepLX 恢复后下次仍优先用它。
+    let reason: string;
     try {
-        parsed = JSON.parse(data);
+        const { status, data } = await Native.makeDeeplxTranslateRequest(
+            key,
+            text,
+            toDeeplxLanguage(sourceLang),
+            toDeeplxLanguage(targetLang)
+        );
+
+        if (status === 200) {
+            let parsed: DeeplxData | null = null;
+            try { parsed = JSON.parse(data); } catch { /* 非 JSON，按失败处理 */ }
+            if (parsed?.data) {
+                const src = (parsed.source_lang ?? "").toLowerCase();
+                return {
+                    sourceLanguage: DeeplLanguages[src] ?? parsed.source_lang ?? sourceLang,
+                    text: parsed.data
+                };
+            }
+            reason = "没返回译文";
+        } else if (status === -1) {
+            reason = "连不上（网络超时）";
+        } else if (status === 401 || status === 403) {
+            reason = "Key 无效";
+        } else if (status === 429) {
+            reason = "请求太频繁";
+        } else if (status === 524 || status === 502 || status === 503 || status === 504) {
+            reason = `服务超时（${status}）`;
+        } else {
+            reason = `翻译失败（${status}）`;
+        }
     } catch {
-        throw "DeepLX 返回了看不懂的内容，请稍后再试";
+        reason = "请求出错";
     }
 
-    if (!parsed.data)
-        throw "DeepLX 没返回译文" + (parsed.message ? "：" + parsed.message : "，请检查 Key 是否正确");
-
-    const src = (parsed.source_lang ?? "").toLowerCase();
-    return {
-        sourceLanguage: DeeplLanguages[src] ?? parsed.source_lang ?? sourceLang,
-        text: parsed.data
-    };
+    showDeeplxFallbackToast(reason);
+    return fallbackToGoogle(text, sourceLang, targetLang);
 }

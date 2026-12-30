@@ -32,7 +32,7 @@ export const settings = definePluginSettings({
     receivedOutput: {
         type: OptionType.STRING,
         description: "收到的消息翻译成哪种语言",
-        default: "en",
+        default: "zh-CN",
         hidden: true
     },
     sentInput: {
@@ -110,14 +110,21 @@ export const settings = definePluginSettings({
 }>();
 
 export function resetLanguageDefaults() {
-    if (IS_WEB || settings.store.service === "google" || settings.store.service === "kagi") {
+    // 收到的消息默认译成简体中文；发出的消息默认译成英文
+    if (IS_WEB || settings.store.service === "google") {
         settings.store.receivedInput = "auto";
-        settings.store.receivedOutput = "en";
+        settings.store.receivedOutput = "zh-CN";
+        settings.store.sentInput = "auto";
+        settings.store.sentOutput = "en";
+    } else if (settings.store.service === "kagi") {
+        settings.store.receivedInput = "auto";
+        settings.store.receivedOutput = "zh_cn";
         settings.store.sentInput = "auto";
         settings.store.sentOutput = "en";
     } else {
+        // DeepL / DeepLX 的语言码用 zh-hans 表示简体中文
         settings.store.receivedInput = "";
-        settings.store.receivedOutput = "en-us";
+        settings.store.receivedOutput = "zh-hans";
         settings.store.sentInput = "";
         settings.store.sentOutput = "en-us";
     }
