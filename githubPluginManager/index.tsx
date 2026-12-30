@@ -149,6 +149,7 @@ function ManagerCard() {
     const [status, setStatus] = useState("");
     const [isError, setIsError] = useState(false);
     const [busy, setBusy] = useState(false);
+    const [needsBootstrap, setNeedsBootstrap] = useState(false);
 
     async function reload() {
         try {
@@ -159,6 +160,8 @@ function ManagerCard() {
             if (!result.ok) {
                 setIsError(true);
                 setStatus(result.error);
+            } else {
+                setNeedsBootstrap(result.sourceRoot === null);
             }
         } catch (e) {
             setIsError(true);
@@ -170,11 +173,25 @@ function ManagerCard() {
         void reload();
     }, []);
 
+    // While an install/update runs, poll the native side for stage updates
+    // (first use from a prebuilt zip downloads the source tree and installs
+    // dependencies, which takes a while).
+    useEffect(() => {
+        if (!busy) return;
+        const timer = setInterval(async () => {
+            try {
+                const p = await Native.getProgress();
+                if (p.message) setStatus(p.message);
+            } catch { /* native side busy or gone; keep last status */ }
+        }, 1000);
+        return () => clearInterval(timer);
+    }, [busy]);
+
     async function doInstall(targetUrl: string, subPath?: string, replaceConfirmed = false) {
         setBusy(true);
         setCandidates([]);
         setIsError(false);
-        setStatus("正在下载仓库并构建，可能需要一两分钟，请不要关闭 Discord…");
+        setStatus(needsBootstrap ? "第一次使用：正在自动下载源码、安装依赖并构建，可能需要几分钟，请不要关闭 Discord…" : "正在下载仓库并构建，可能需要一两分钟，请不要关闭 Discord…");
         try {
             const result = await Native.install(targetUrl, subPath, replaceConfirmed);
             if (result.ok) {
@@ -261,6 +278,11 @@ function ManagerCard() {
             <div style={styles.warning}>
                 ⚠ 外部插件的代码会在你的 Discord 和电脑上运行，只装信得过的仓库，自行鉴别安全。装好后默认不启用，重启后在下方插件列表搜索名称手动开启。
             </div>
+            {needsBootstrap && (
+                <div style={{ ...styles.muted, marginBottom: 12 }}>
+                    当前是预构建包，还没有源码。第一次获取插件时会自动从 check134/Equicord-Plus 下载源码、安装依赖、构建并注入（需要电脑已装 Node.js 和 Git），之后就和源码版一样了。
+                </div>
+            )}
             <div style={styles.row}>
                 <input
                     style={styles.input}

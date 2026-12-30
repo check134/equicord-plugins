@@ -19,6 +19,7 @@
 import { execFile } from "child_process";
 import type { IpcMainInvokeEvent } from "electron";
 import { cp, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "fs/promises";
+import { homedir } from "os";
 import { basename, dirname, join, resolve } from "path";
 
 export interface RegistryEntry {
@@ -47,8 +48,14 @@ export type InstallResult =
     | { ok: false; error: string; candidates?: PluginCandidate[]; needsReplaceConfirm?: ReplaceConfirm; };
 
 export type ListResult =
-    | { ok: true; entries: RegistryEntry[]; }
+    | { ok: true; entries: RegistryEntry[]; sourceRoot: string | null; }
     | { ok: false; error: string; entries: RegistryEntry[]; };
+
+export interface ProgressState {
+    stage: string;
+    message: string;
+    updatedAt: number;
+}
 
 export type ActionResult =
     | { ok: true; message: string; entry?: RegistryEntry; }
@@ -60,6 +67,18 @@ const REPO_URL_RE = /^https:\/\/github\.com\/([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))
 const DIR_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 let busy = false;
+
+const SOURCE_REPO = "https://github.com/check134/Equicord-Plus.git";
+const SOURCE_BRANCH = "custom";
+let progress: ProgressState = { stage: "idle", message: "", updatedAt: 0 };
+
+function setProgress(stage: string, message: string) {
+    progress = { stage, message, updatedAt: Date.now() };
+}
+
+export async function getProgress(): Promise<ProgressState> {
+    return progress;
+}
 
 async function exists(path: string): Promise<boolean> {
     try {
@@ -89,6 +108,11 @@ async function findSourceRoot(): Promise<string | null> {
         process.cwd()
     ].filter((v): v is string => !!v);
 
+    // A previously bootstrapped source tree (see ensureRoot) and the
+    // conventional local checkout location also count.
+    starts.push(bootstrapDir(), join(homedir(), "Equicord-Plus-src"));
+    if (process.platform === "win32") starts.push("D:\\Equicord-Plus");
+
     const seen = new Set<string>();
     for (const start of starts) {
         let dir = resolve(start);
@@ -105,11 +129,87 @@ async function findSourceRoot(): Promise<string | null> {
     return null;
 }
 
-async function requireRoot(): Promise<string> {
-    const root = await findSourceRoot();
-    if (!root)
-        throw new Error(`没有找到 Equicord/Vencord 源码目录（从 ${__dirname} 向上没找到含 src/userplugins 的目录）。此插件只能在源码构建版 Equicord/Vencord 里工作，预构建包里无法获取插件。`);
-    return root;
+// Where the source tree goes when running from the prebuilt zip: next to
+// the zip package folder when we know it, otherwise in the home directory.
+function bootstrapDir(): string {
+    const dataDir = process.env.EQUICORD_USER_DATA_DIR || process.env.VENCORD_USER_DATA_DIR;
+    if (dataDir) return join(dirname(resolve(dataDir)), "Equicord-Plus-src");
+    return join(homedir(), "Equicord-Plus-src");
+}
+
+function toolName(name: string): string {
+    // pnpm/npm are .cmd shims on Windows; execFile needs the extension.
+    return process.platform === "win32" && (name === "pnpm" || name === "npm") ? `${name}.cmd` : name;
+}
+
+async function checkTool(name: string, args: string[], hint: string): Promise<void> {
+    try {
+        await run(toolName(name), args, homedir(), 30_000);
+    } catch {
+        throw new Error(hint);
+    }
+}
+
+async function ensurePnpm(): Promise<void> {
+    try {
+        await run(toolName("pnpm"), ["--version"], homedir(), 30_000);
+        return;
+    } catch { /* fall through to installing it */ }
+    setProgress("deps", "没找到 pnpm，正在用 npm 自动安装 pnpm…");
+    try {
+        await run(toolName("npm"), ["install", "-g", "pnpm@12.29.0"], homedir(), 300_000);
+        await run(toolName("pnpm"), ["--version"], homedir(), 30_000);
+    } catch (e) {
+        throw new Error(`自动安装 pnpm 失败。请手动在终端运行 npm install -g pnpm@12.29.0 后重启 Discord 再试。\n${e instanceof Error ? e.message : String(e)}`);
+    }
+}
+
+// Prebuilt zip installs have no source tree, and installing a plugin means
+// copying it into src/userplugins and rebuilding. So on first use from a
+// zip install, download the Equicord-Plus source (custom branch, which
+// already carries the zh plugin and this manager) next to the zip package,
+// install dependencies and build. Returns bootstrapped=true when the
+// running build is not the source build yet, so the caller injects after
+// installing the plugin.
+async function ensureRoot(): Promise<{ root: string; bootstrapped: boolean; }> {
+    const existing = await findSourceRoot();
+    if (existing) {
+        // Running from the zip but a source tree already exists nearby:
+        // still needs an inject after building to switch Discord over.
+        const runningFromSource = resolve(__dirname).startsWith(resolve(existing));
+        return { root: existing, bootstrapped: !runningFromSource };
+    }
+
+    const dest = bootstrapDir();
+    setProgress("check", "预构建包没有源码，正在准备自动下载源码（只需第一次）…");
+    await checkTool("node", ["--version"],
+        "没找到 Node.js，无法自动下载源码构建。请先安装 Node.js 22 或更新版本：https://nodejs.org/zh-cn/download ，装完重启 Discord 再点获取插件。");
+    await checkTool("git", ["--version"],
+        "没找到 Git，无法自动下载源码。请先安装 Git：https://git-scm.com/downloads ，装完重启 Discord 再点获取插件。");
+    await ensurePnpm();
+
+    if (await exists(dest)) {
+        // Incomplete/foreign directory: move it aside instead of deleting.
+        const aside = `${dest}.broken-${Date.now()}`;
+        setProgress("download", `已存在的 ${dest} 不是完整源码，正在移到 ${aside}…`);
+        await rename(dest, aside);
+    }
+    setProgress("download", `正在下载 Equicord-Plus 源码到 ${dest}（custom 分支）…`);
+    await run("git", ["clone", "--branch", SOURCE_BRANCH, "--depth", "1", SOURCE_REPO, dest], dirname(dest), 600_000);
+    if (!await isSourceRoot(dest))
+        throw new Error(`源码下载完成但 ${dest} 里没有 src/userplugins，结构不对，已停止。`);
+
+    setProgress("deps", "源码下载完成，正在安装依赖（pnpm install，第一次可能要几分钟）…");
+    await run(toolName("pnpm"), ["install", "--no-frozen-lockfile"], dest, 900_000);
+
+    setProgress("build", "依赖装好了，正在构建…");
+    await build(dest);
+    return { root: dest, bootstrapped: true };
+}
+
+async function inject(root: string): Promise<void> {
+    setProgress("inject", "正在注入源码版到 Discord，Discord 可能自动关闭，稍后手动重新打开…");
+    await run("node", ["scripts/runInstaller.mjs", "--", "--install"], root, 300_000);
 }
 
 function registryPath(root: string) {
@@ -235,7 +335,8 @@ async function copyPlugin(src: string, dest: string) {
 }
 
 async function installInternal(url: string, subPath: string | undefined, replaceConfirmed: boolean): Promise<InstallResult> {
-    const root = await requireRoot();
+    const { root, bootstrapped } = await ensureRoot();
+    setProgress("download", "正在下载插件仓库…");
     const { owner, repo, normalized } = parseRepoUrl(url);
     const repoDir = await cloneOrPull(root, owner, repo, normalized);
     const candidates = await findCandidates(repoDir, repo);
@@ -283,6 +384,7 @@ async function installInternal(url: string, subPath: string | undefined, replace
     if (backup) await rename(dest, backup);
     try {
         await copyPlugin(src, dest);
+        setProgress("build", "插件已复制，正在构建…");
         await build(root);
     } catch (e) {
         // Roll back: remove the half-installed copy, restore the old one.
@@ -307,6 +409,21 @@ async function installInternal(url: string, subPath: string | undefined, replace
         installedAt: existingEntry?.installedAt ?? new Date().toISOString()
     };
     await writeRegistry(root, [...registry.filter(e => e.dirName !== entry.dirName), entry]);
+
+    if (bootstrapped) {
+        try {
+            await inject(root);
+        } catch (e) {
+            return { ok: false, error: `插件已装进源码目录 ${root} 并构建成功，但注入失败。\n请手动在该目录运行 pnpm inject 后重启 Discord。\n${e instanceof Error ? e.message : String(e)}` };
+        }
+        setProgress("done", "完成，已切换到源码版。");
+        return {
+            ok: true,
+            entry,
+            message: `「${entry.name}」已获取并构建成功，源码已自动下载到 ${root} 并注入。重启 Discord 后生效，之后粘贴链接获取插件不用再下载源码。`
+        };
+    }
+    setProgress("done", "构建完成，重启 Discord 后生效。");
 
     return {
         ok: true,
@@ -339,8 +456,9 @@ export async function install(_event: IpcMainInvokeEvent, url: string, subPath?:
 
 export async function list(_event: IpcMainInvokeEvent): Promise<ListResult> {
     try {
-        const root = await requireRoot();
-        return { ok: true, entries: await readRegistry(root) };
+        const root = await findSourceRoot();
+        if (!root) return { ok: true, entries: [], sourceRoot: null };
+        return { ok: true, entries: await readRegistry(root), sourceRoot: root };
     } catch (e) {
         return { ok: false, error: e instanceof Error ? e.message : String(e), entries: [] };
     }
@@ -349,7 +467,7 @@ export async function list(_event: IpcMainInvokeEvent): Promise<ListResult> {
 export async function update(_event: IpcMainInvokeEvent, name: string): Promise<ActionResult> {
     return withLock(async () => {
         try {
-            const root = await requireRoot();
+            const { root } = await ensureRoot();
             const registry = await readRegistry(root);
             const entry = registry.find(e => e.name === name || e.dirName === name);
             if (!entry) return { ok: false, error: `注册表里没有「${name}」，无法更新。` };
@@ -366,7 +484,7 @@ export async function update(_event: IpcMainInvokeEvent, name: string): Promise<
 export async function uninstall(_event: IpcMainInvokeEvent, name: string): Promise<ActionResult> {
     return withLock(async () => {
         try {
-            const root = await requireRoot();
+            const { root } = await ensureRoot();
             const registry = await readRegistry(root);
             const entry = registry.find(e => e.name === name || e.dirName === name);
             if (!entry) return { ok: false, error: `注册表里没有「${name}」，无法卸载。` };
