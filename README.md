@@ -13,7 +13,7 @@
 | TriviaAIPlus | 1.0.0 | `triviaAIPlus/` | 用 AI 回答问题：右键消息选「用 AI 回答」。基于内置 TriviaAI 修改，请求走主进程绕开 CORS，中转站（如 mengxiapi）也能用，界面全中文。和内置 TriviaAI 不要同时开启 |
 | LocalDecor | 1.3.3 | `localDecor/` | 本地头像装饰/横幅/资料边框/铭牌：插件齿轮里可选 Discord 商店预设（运行时拉商店全分类素材）或本地图片，只叠在自己头像、资料卡和名字旁，只自己可见，不购买不审核 |
 | PluginBackup | 1.0.0 | `pluginBackup/` | 插件备份快照：备份当前启用了哪些插件和每个插件的配置，创建快照，可恢复（重启生效）、删除、导出/导入 JSON。导出的文件含插件配置，可能有 API Key 等敏感信息，不要外发 |
-| PartyAchievements | 1.0.0 | `partyAchievements/` | 一键解锁全部派对模式成就，启用后重启 Discord 查看 |
+| PartyAchievements | 1.0.1 | `partyAchievements/` | 一键解锁全部派对模式成就，启用后重启 Discord 查看 |
 
 ## 怎么装
 
