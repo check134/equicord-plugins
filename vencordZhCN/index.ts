@@ -343,6 +343,9 @@ const PATTERNS: [RegExp, string][] = [
     [/^Group (\d+): (.+)$/, "组 $1：$2"],
     [/^(.+) logs$/, "$1 日志"],
     [/^with (\d+) other members$/, "与另外 $1 位成员"],
+    [/^Installation ID: ([\d]+)$/, "安装 ID：$1"],
+    [/^Current build: (.+)$/, "当前构建：$1"],
+    [/^Default build: (.+)$/, "默认构建：$1"],
 ];
 
 /** Collapse whitespace and unify quotes so JSX line breaks still match. */
