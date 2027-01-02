@@ -149,7 +149,9 @@ const PATTERNS: [RegExp, string][] = [
     [/^Typing Visible \(Channel\)$/, "输入指示可见（频道）"],
     [/^Typing Visible \(Guild\)$/, "输入指示可见（服务器）"],
     [/^Messages loaded in (\d+)ms \((.+)\)$/, "消息加载耗时 $1ms（$2）"],
-    [/^Below\s+(\d+) Player\(s\)$/, "低于 $1 名玩家"]
+    [/^Below\s+(\d+) Player\(s\)$/, "低于 $1 名玩家"],
+    [/^Jump to (.+)$/, "跳转到 $1"],
+    [/^Unknown channel \((.+)\)$/, "未知频道（$1）"]
 ];
 
 /** Collapse whitespace and unify quotes so JSX line breaks still match. */
@@ -405,11 +407,39 @@ function translateDialogs() {
     }
 }
 
+
+// Chat-bar buttons and other plugin buttons live outside the settings
+// scopes: their tooltip text is rendered by Discord in a layer whose
+// class contains "tooltip" (no role="tooltip"), and the button itself
+// only carries aria-label. Exact dictionary matches only, so chat
+// content, usernames and server names are never touched.
+function translateGlobalLabelsAndTooltips() {
+    // aria-label / title anywhere (chat bar, toolbars, panels).
+    for (const el of document.querySelectorAll<HTMLElement>("[aria-label], [title]")) {
+        if (el.closest(SKIP_SELECTOR)) continue;
+        for (const attr of ["aria-label", "title"] as const) {
+            const value = el.getAttribute(attr);
+            if (!value) continue;
+            const translated = lookup(value, true);
+            if (translated && translated !== value) el.setAttribute(attr, translated);
+        }
+    }
+    // Discord tooltip layer text.
+    for (const tip of document.querySelectorAll<HTMLElement>('[class*="tooltip"]')) {
+        const walker = document.createTreeWalker(tip, NodeFilter.SHOW_TEXT);
+        const nodes: Text[] = [];
+        let node: Node | null;
+        while ((node = walker.nextNode())) nodes.push(node as Text);
+        for (const textNode of nodes) translateTextNode(textNode, true, false);
+    }
+}
+
 function translateAll() {
     for (const root of document.querySelectorAll(SCOPE_SELECTOR)) translateTree(root);
     translateDialogs();
     translateSidebar();
     translateMenus();
+    translateGlobalLabelsAndTooltips();
 }
 
 function isRelevant(records: MutationRecord[]): boolean {
@@ -418,12 +448,30 @@ function isRelevant(records: MutationRecord[]): boolean {
     for (const record of records) {
         const target = record.target instanceof Element ? record.target : record.target.parentElement;
         if (target?.closest(SCOPE_SELECTOR) || target?.closest("[role=\"dialog\"]")
-            || target?.closest(MENU_SELECTOR) || target?.closest("[role=\"tooltip\"]")) return true;
+            || target?.closest(MENU_SELECTOR) || target?.closest("[role=\"tooltip\"]")
+            || target?.closest('[class*="tooltip"]')) return true;
+        if (record.type === "attributes" && record.attributeName
+            && ["aria-label", "title"].includes(record.attributeName)
+            && target instanceof Element) {
+            const value = target.getAttribute(record.attributeName);
+            if (value && lookup(value, true)) return true;
+        }
         for (const added of record.addedNodes) {
             if (!(added instanceof Element)) continue;
             if (added.matches(SCOPE_SELECTOR) || added.querySelector(SCOPE_SELECTOR)) return true;
             if (added.matches(MENU_SELECTOR) || added.querySelector(MENU_SELECTOR)) return true;
             if (added.matches("[role=\"tooltip\"]") || added.querySelector("[role=\"tooltip\"]")) return true;
+            if (added.matches('[class*="tooltip"]') || added.querySelector('[class*="tooltip"]')) return true;
+            // New labelled buttons (e.g. chat bar) whose label is in the
+            // dictionary; plain chat churn has no dictionary labels.
+            for (const el of added.querySelectorAll("[aria-label], [title]")) {
+                const value = el.getAttribute("aria-label") ?? el.getAttribute("title");
+                if (value && lookup(value, true)) return true;
+            }
+            if (added.matches("[aria-label], [title]")) {
+                const value = added.getAttribute("aria-label") ?? added.getAttribute("title");
+                if (value && lookup(value, true)) return true;
+            }
             const text = added.textContent ?? "";
             if (text.includes("Vencord Settings") || text.includes("Equicord Settings")
                 || DIALOG_MARKERS.some(marker => text.includes(marker))) return true;
