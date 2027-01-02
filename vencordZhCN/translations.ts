@@ -5513,4 +5513,10 @@ export const pluginDescriptionTranslations: Record<string, string> = {
     "Listening to": "正在听",
     "Competing in": "正在参加",
     "Clear Status": "清除状态",
+    "Decode Base64 (Left Click) / Copy Decoded (Right Click)": "解码 Base64（左键）/ 复制解码结果（右键）",
+    "View Raw (Left Click) / Copy Raw (Right Click)": "查看原文（左键）/ 复制原文（右键）",
+    "Scroll left": "向左滚动",
+    "Scroll right": "向右滚动",
+    "Scroll Left": "向左滚动",
+    "Scroll Right": "向右滚动",
 };
