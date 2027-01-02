@@ -151,7 +151,11 @@ const PATTERNS: [RegExp, string][] = [
     [/^Messages loaded in (\d+)ms \((.+)\)$/, "消息加载耗时 $1ms（$2）"],
     [/^Below\s+(\d+) Player\(s\)$/, "低于 $1 名玩家"],
     [/^Jump to (.+)$/, "跳转到 $1"],
-    [/^Unknown channel \((.+)\)$/, "未知频道（$1）"]
+    [/^Unknown channel \((.+)\)$/, "未知频道（$1）"],
+    [/^(.+) Mode ON \(click to disable(?:, (.+))?\)$/, "$1模式已开启（点击关闭）"],
+    [/^(.+) Mode OFF \(click to enable(?:, (.+))?\)$/, "$1模式已关闭（点击开启）"],
+    [/^(.+) \(click to enable\)$/, "$1（点击开启）"],
+    [/^(.+) \(click to disable\)$/, "$1（点击关闭）"]
 ];
 
 /** Collapse whitespace and unify quotes so JSX line breaks still match. */
