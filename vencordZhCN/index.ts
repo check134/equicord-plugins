@@ -428,6 +428,27 @@ function translateGlobalLabelsAndTooltips() {
             if (translated && translated !== value) el.setAttribute(attr, translated);
         }
     }
+    // Plain button labels anywhere (DM header friend buttons, profile
+    // actions, etc.): exact dictionary match on the button's whole text
+    // only, and never inside message content / embeds, so user content
+    // and bot buttons in chat are untouched.
+    for (const btn of document.querySelectorAll<HTMLElement>("button, [role=\"button\"]")) {
+        if (btn.closest(SKIP_SELECTOR)) continue;
+        if (btn.closest('[class*="messageContent"], [class*="embed"], [class*="markup"]')) continue;
+        const text = normalize(btn.textContent ?? "");
+        if (!text || text.length > 80) continue;
+        const translated = lookup(text, true);
+        if (!translated || translated === text) continue;
+        // Replace only when a single text node carries the whole label,
+        // so icons and nested spans keep their structure.
+        const walker = document.createTreeWalker(btn, NodeFilter.SHOW_TEXT);
+        const nodes: Text[] = [];
+        let n: Node | null;
+        while ((n = walker.nextNode())) if (n.nodeValue?.trim()) nodes.push(n as Text);
+        if (nodes.length === 1 && normalize(nodes[0].nodeValue ?? "") === text) {
+            nodes[0].nodeValue = translated;
+        }
+    }
     // Discord tooltip layer text.
     for (const tip of document.querySelectorAll<HTMLElement>('[class*="tooltip"]')) {
         const walker = document.createTreeWalker(tip, NodeFilter.SHOW_TEXT);
@@ -475,6 +496,14 @@ function isRelevant(records: MutationRecord[]): boolean {
             if (added.matches("[aria-label], [title]")) {
                 const value = added.getAttribute("aria-label") ?? added.getAttribute("title");
                 if (value && lookup(value, true)) return true;
+            }
+            // New plain buttons (e.g. DM header friend actions) whose
+            // whole label is in the dictionary.
+            const btns = added.matches("button, [role=\"button\"]")
+                ? [added] : [...added.querySelectorAll("button, [role=\"button\"]")];
+            for (const btn of btns) {
+                const text = normalize(btn.textContent ?? "");
+                if (text && text.length <= 80 && lookup(text, true)) return true;
             }
             const text = added.textContent ?? "";
             if (text.includes("Vencord Settings") || text.includes("Equicord Settings")
