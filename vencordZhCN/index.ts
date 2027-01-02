@@ -141,7 +141,15 @@ const PATTERNS: [RegExp, string][] = [
     [/^Step 1 takes (.+)$/, "第 1 步约 $1"],
     [/^(\d+) hr to (.+)$/, "还差 $1 小时到 $2"],
     [/^(\d+) games to (.+)$/, "还差 $1 款游戏到 $2"],
-    [/^Last successful sync: (.+)$/, "上次成功同步：$1"]
+    [/^Last successful sync: (.+)$/, "上次成功同步：$1"],
+    [/^Typing Hidden \(Global\)$/, "输入指示已隐藏（全局）"],
+    [/^Typing Hidden \(Channel\)$/, "输入指示已隐藏（频道）"],
+    [/^Typing Hidden \(Guild\)$/, "输入指示已隐藏（服务器）"],
+    [/^Typing Visible \(Global\)$/, "输入指示可见（全局）"],
+    [/^Typing Visible \(Channel\)$/, "输入指示可见（频道）"],
+    [/^Typing Visible \(Guild\)$/, "输入指示可见（服务器）"],
+    [/^Messages loaded in (\d+)ms \((.+)\)$/, "消息加载耗时 $1ms（$2）"],
+    [/^Below\s+(\d+) Player\(s\)$/, "低于 $1 名玩家"]
 ];
 
 /** Collapse whitespace and unify quotes so JSX line breaks still match. */
