@@ -346,6 +346,15 @@ const PATTERNS: [RegExp, string][] = [
     [/^Installation ID: ([\d]+)$/, "安装 ID：$1"],
     [/^Current build: (.+)$/, "当前构建：$1"],
     [/^Default build: (.+)$/, "默认构建：$1"],
+    [/^Currently assigned to variant (\d+)$/, "当前分配到变体 $1"],
+    [/^Currently assigned to variant (.+)$/, "当前分配到变体 $1"],
+    [/^Assigned to variant (\d+)$/, "已分配到变体 $1"],
+    [/^Variant (\d+)$/, "变体 $1"],
+    [/^Enable Logging of (.+) Events$/, "启用 $1 事件日志"],
+    [/^Logs all (.+) events to the developer console\.$/, "将全部 $1 事件记录到开发者控制台。"],
+    [/^Logs all (.+) events to the console\.$/, "将全部 $1 事件记录到控制台。"],
+    [/^(\d+)% of users$/, "$1% 的用户"],
+    [/^(\d+)% rollout$/, "灰度 $1%"],
 ];
 
 /** Collapse whitespace and unify quotes so JSX line breaks still match. */
