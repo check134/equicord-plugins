@@ -7,7 +7,7 @@
 
 | 插件 | 版本 | 文件夹 | 功能 |
 | --- | --- | --- | --- |
-| VencordZhCN | 1.0.5 | `vencordZhCN/` | 把 Equicord / Vencord 的设置界面翻译成简体中文：设置侧边栏、插件页、主题/更新/云端/备份等页面框架，以及全部内置插件的简介（Equicord 377 个、Vencord 189 个）。不翻译聊天消息、用户名、服务器名、插件名。插件名保留英文方便搜索，搜简介里的中文关键词也能找插件 |
+| VencordZhCN | 1.0.20 | `vencordZhCN/` | 把 Equicord / Vencord 的设置界面翻译成简体中文：设置侧边栏、插件页、主题/更新/云端/备份等页面框架，以及全部内置插件的简介。不翻译聊天消息、用户名、服务器名、插件名。插件名保留英文方便搜索，搜简介里的中文关键词也能找插件。1.0.20 的实测覆盖与剩余项见 `tools/README.md` |
 | GitHubPluginManager | 1.3.4 | `githubPluginManager/` | 在插件页顶部加一个卡片：粘贴 GitHub 仓库链接即可把外部插件下载到本地、自动重新构建，重启后出现在插件列表，默认不启用，带「GitHub · 外部来源」徽标。卡片里也能更新/卸载已装的外部插件 |
 | TranslateDeepLX | 1.0.0 | `translateDeepLX/` | 翻译消息，支持 DeepLX（免费，填 connect.linux.do 的 Key 即可）、Google 翻译、DeepL、Kagi。基于官方 Translate 插件修改，和官方版不要同时开启 |
 | TriviaAIPlus | 1.0.0 | `triviaAIPlus/` | 用 AI 回答问题：右键消息选「用 AI 回答」。基于内置 TriviaAI 修改，请求走主进程绕开 CORS，中转站（如 mengxiapi）也能用，界面全中文。和内置 TriviaAI 不要同时开启 |
@@ -57,15 +57,13 @@
 
 ## 工具
 
-`tools/export-dictionary.mjs` 自动扫描 Vencord / Equicord 源码，提取全部
-用户可见英文并与汉化词典比对，输出未译清单（按插件分组）。
-用法：`node tools/export-dictionary.mjs ../Equicord`，详见 `tools/README.md`。
+`tools/audit-ui.mjs` 用 TypeScript AST 扫描 Equicord 源码，区分静态文案、模板字符串和 JSX 混排节点；`tools/verify-runtime.mjs` 在 Node 中用桩运行 `lookup()` 冒烟。旧的 `tools/export-dictionary.mjs` 是正则版初筛工具，会把类型注解误报成文案并跳过动态模板。详见 `tools/README.md`。
 
 ## 已知局限
 
 - 汉化是界面文字替换式，不是官方语言包：上游更新后新增/改名的英文会暂时露英文，
   需要往 `vencordZhCN/translations.ts` 补对照条目（可用上面的词典导出工具找未译）。
-- 每个插件齿轮里的详细设置项大部分还没翻译，目前主要覆盖设置框架和插件简介。
+- 1.0.20 大幅补全插件设置项、按钮、长说明和动态模板，但 JSX 混排句中插入 `<b>`、`<a>`、`<code>` 等标签的文案仍有剩余，详见 `tools/README.md` 的实测记录。未在真实 Discord 客户端逐页截图验收。
 - 管理器只接受 `https://github.com/作者/仓库` 链接，不支持私有仓库和指定分支；
   只扫描仓库根目录和一层子目录。这不是插件市场，没有审核和搜索目录。
   更详细的说明见 `githubPluginManager/README.md`。
