@@ -91,6 +91,22 @@ const DIALOG_MARKERS = [
     "Successfully updated. Restart now to apply the changes?"
 ];
 
+// Discord native developer/staff settings sidebar labels (shown when
+// experiments/dev mode are enabled). Exact-match only, inside the
+// settings sidebar/dialog, so chat content is never touched.
+const DEV_SIDEBAR_LABELS = [
+    "Experiments",
+    "Build Overrides",
+    "Developer Options",
+    "Overrides",
+    "Logging",
+    "Design & A11y Tools",
+    "Developer Mode",
+    "Feature Flags",
+    "Diagnostics",
+    "Advanced"
+];
+
 const SIDEBAR_LABELS = [
     "Vencord Settings",
     "Equicord Settings",
@@ -100,7 +116,8 @@ const SIDEBAR_LABELS = [
     "Updater",
     "Cloud",
     "Backup & Restore",
-    "Patch Helper"
+    "Patch Helper",
+    ...DEV_SIDEBAR_LABELS
 ];
 
 // Panel titles (panelTitle in _core/settings.tsx) differ from sidebar
@@ -564,7 +581,7 @@ function translateSidebar() {
         const parent = textNode.parentElement;
         if (!parent || parent.closest(SCOPE_SELECTOR) || container.contains(parent)) continue;
         const trimmed = textNode.nodeValue?.trim();
-        if (trimmed && PANEL_TITLES.includes(trimmed)) translateTextNode(textNode);
+        if (trimmed && (PANEL_TITLES.includes(trimmed) || DEV_SIDEBAR_LABELS.includes(trimmed))) translateTextNode(textNode);
     }
 }
 
