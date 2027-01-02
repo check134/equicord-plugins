@@ -616,11 +616,13 @@ function isPluginName(text: string): boolean {
     try { return text in plugins; } catch { return false; }
 }
 
-function lookup(raw: string, uiOnly = false): string | undefined {
+function lookup(raw: string, uiOnly = false, force = false): string | undefined {
     const text = normalize(raw);
     if (!text) return undefined;
     // Plugin names stay English for search, even on exact dictionary hits.
-    if (isPluginName(text)) return undefined;
+    // force is only for known sidebar/panel labels (e.g. "Experiments" is
+    // both a plugin name and a Discord staff sidebar label).
+    if (!force && isPluginName(text)) return undefined;
     const exact = uiTranslations[text]
         ?? (!uiOnly && settings.store.translatePluginDescriptions ? pluginDescriptionTranslations[text] : undefined);
     if (exact) return exact;
@@ -708,11 +710,11 @@ function scheduleAutoApply() {
     });
 }
 
-function translateTextNode(node: Text, uiOnly = false, allowAuto = false) {
+function translateTextNode(node: Text, uiOnly = false, allowAuto = false, force = false) {
     const raw = node.nodeValue;
     if (!raw) return;
     if (!raw.trim()) return;
-    const translated = lookup(raw, uiOnly);
+    const translated = lookup(raw, uiOnly, force);
     if (!translated || translated === normalize(raw)) {
         if (allowAuto) queueAutoTranslate(node, raw);
         return;
@@ -827,7 +829,7 @@ function translateSidebar() {
     while ((node = labelWalker.nextNode())) nodes.push(node as Text);
     for (const textNode of nodes) {
         const trimmed = textNode.nodeValue?.trim();
-        if (trimmed && SIDEBAR_LABELS.includes(trimmed)) translateTextNode(textNode);
+        if (trimmed && SIDEBAR_LABELS.includes(trimmed)) translateTextNode(textNode, false, false, true);
     }
 
     // The open panel's title (e.g. "Backup & Restore", "Equicord Updater")
@@ -843,7 +845,7 @@ function translateSidebar() {
         const parent = textNode.parentElement;
         if (!parent || parent.closest(SCOPE_SELECTOR) || container.contains(parent)) continue;
         const trimmed = textNode.nodeValue?.trim();
-        if (trimmed && (PANEL_TITLES.includes(trimmed) || DEV_SIDEBAR_LABELS.includes(trimmed))) translateTextNode(textNode);
+        if (trimmed && (PANEL_TITLES.includes(trimmed) || DEV_SIDEBAR_LABELS.includes(trimmed))) translateTextNode(textNode, false, false, true);
     }
 }
 
