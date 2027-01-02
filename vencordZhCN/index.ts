@@ -316,9 +316,9 @@ function translateMenus() {
             acceptNode(node) {
                 const parent = node.parentElement;
                 if (!parent || parent.closest(SKIP_SELECTOR)) return NodeFilter.FILTER_REJECT;
-                // Only menu item labels, and only for this menu (a submenu
-                // is its own role="menu" and gets its own pass).
-                if (!parent.closest(MENU_ITEM_SELECTOR)) return NodeFilter.FILTER_REJECT;
+                // All text inside the menu (items, group headers, submenu
+                // labels), exact dictionary matches only. A submenu is its
+                // own role="menu" and gets its own pass.
                 if (parent.closest(MENU_SELECTOR) !== menu) return NodeFilter.FILTER_REJECT;
                 return NodeFilter.FILTER_ACCEPT;
             }
@@ -459,12 +459,37 @@ function translateGlobalLabelsAndTooltips() {
     }
 }
 
+// Popouts, layers, listboxes, toasts and headings outside the settings
+// scopes (profile popouts, search popouts, plugin panels): exact
+// dictionary matches on whole text nodes only, never message content.
+function translateExactSurfaces() {
+    const roots = document.querySelectorAll<HTMLElement>(
+        '[role="listbox"], [role="option"], [class*="popout"], [class*="contextMenu"], [class*="toast"], [class*="layerContainer"] [class*="layer"]'
+    );
+    for (const root of roots) {
+        if (root.closest('[class*="messageContent"], [class*="markup"]')) continue;
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+            acceptNode(node) {
+                const parent = node.parentElement;
+                if (!parent || parent.closest(SKIP_SELECTOR)) return NodeFilter.FILTER_REJECT;
+                if (parent.closest('[class*="messageContent"], [class*="embed"], [class*="markup"]')) return NodeFilter.FILTER_REJECT;
+                return NodeFilter.FILTER_ACCEPT;
+            }
+        });
+        const nodes: Text[] = [];
+        let node: Node | null;
+        while ((node = walker.nextNode())) nodes.push(node as Text);
+        for (const textNode of nodes) translateTextNode(textNode, true, false);
+    }
+}
+
 function translateAll() {
     for (const root of document.querySelectorAll(SCOPE_SELECTOR)) translateTree(root);
     translateDialogs();
     translateSidebar();
     translateMenus();
     translateGlobalLabelsAndTooltips();
+    translateExactSurfaces();
 }
 
 function isRelevant(records: MutationRecord[]): boolean {
@@ -487,6 +512,8 @@ function isRelevant(records: MutationRecord[]): boolean {
             if (added.matches(MENU_SELECTOR) || added.querySelector(MENU_SELECTOR)) return true;
             if (added.matches("[role=\"tooltip\"]") || added.querySelector("[role=\"tooltip\"]")) return true;
             if (added.matches('[class*="tooltip"]') || added.querySelector('[class*="tooltip"]')) return true;
+            if (added.matches('[role="listbox"], [class*="popout"], [class*="contextMenu"], [class*="toast"]')
+                || added.querySelector('[role="listbox"], [class*="popout"], [class*="contextMenu"], [class*="toast"]')) return true;
             // New labelled buttons (e.g. chat bar) whose label is in the
             // dictionary; plain chat churn has no dictionary labels.
             for (const el of added.querySelectorAll("[aria-label], [title]")) {
